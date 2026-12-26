@@ -6,21 +6,12 @@ import {
   archiveAccountSchema,
   createAccountSchema,
   renameAccountSchema,
+  toFieldErrors,
   type ArchiveAccountInput,
   type CreateAccountInput,
   type RenameAccountInput,
 } from '@/src/lib/validators/finance';
 import type { AccountRow, ActionResult } from '@/src/types/database.types';
-
-function toFieldErrors(
-  raw: Record<string, string[] | undefined>
-): Record<string, string[]> {
-  return Object.fromEntries(
-    Object.entries(raw).filter((entry): entry is [string, string[]] =>
-      Array.isArray(entry[1])
-    )
-  );
-}
 
 export async function createAccount(
   input: CreateAccountInput
@@ -60,7 +51,6 @@ export async function createAccount(
   }
 
   revalidatePath('/dashboard');
-  revalidatePath('/wallets');
 
   return { success: true, data };
 }
@@ -103,7 +93,6 @@ export async function renameAccount(
   }
 
   revalidatePath('/dashboard');
-  revalidatePath('/wallets');
 
   return { success: true, data };
 }
@@ -146,7 +135,6 @@ export async function archiveAccount(
   }
 
   revalidatePath('/dashboard');
-  revalidatePath('/wallets');
 
   return { success: true, data };
 }

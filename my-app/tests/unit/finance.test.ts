@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import type * as AuthRedirectModule from '../../src/lib/auth-redirect';
 import type * as CsvModule from '../../src/lib/csv';
+import type * as DatesModule from '../../src/lib/dates';
 import type * as MoneyModule from '../../src/lib/money';
 import type * as ValidatorsModule from '../../src/lib/validators/finance';
 
@@ -19,6 +21,7 @@ const {
   createTransactionSchema,
   createTransferSchema,
   upsertBudgetSchema,
+  toFieldErrors,
 } = (await import(
   new URL('../../src/lib/validators/finance.ts', import.meta.url).href
 )) as typeof ValidatorsModule;
@@ -27,18 +30,41 @@ const { sanitizeCsvCell, formatCsvRow } = (await import(
   new URL('../../src/lib/csv.ts', import.meta.url).href
 )) as typeof CsvModule;
 
+const {
+  DEFAULT_TIMEZONE,
+  DEFAULT_CURRENCY,
+  resolveSafeTimeZone,
+  getCurrentMonthInTimeZone,
+  shiftMonth,
+  formatMonthDisplay,
+  zonedMonthStartToUtcIso,
+  getMonthBoundsUtcIso,
+  formatOccurredAtLocal,
+  formatLedgerShortDate,
+  escapeIlikePattern,
+} = (await import(
+  new URL('../../src/lib/dates.ts', import.meta.url).href
+)) as typeof DatesModule;
+
+const { resolveSafeNextPath } = (await import(
+  new URL('../../src/lib/auth-redirect.ts', import.meta.url).href
+)) as typeof AuthRedirectModule;
+
 const UUID_A = '11111111-1111-4111-8111-111111111111';
 const UUID_B = '22222222-2222-4222-8222-222222222222';
 const UUID_CAT = '33333333-3333-4333-8333-333333333333';
 
 describe('parseMoneyToMinor', () => {
-  it('parses valid decimal currency strings into exact integer minor units', () => {
+  it('parses valid decimal currency strings including comma-grouped thousands into exact integer minor units', () => {
     assert.equal(parseMoneyToMinor('0.1'), 10);
     assert.equal(parseMoneyToMinor('19.99'), 1999);
     assert.equal(parseMoneyToMinor('150.50'), 15050);
     assert.equal(parseMoneyToMinor('100'), 10000);
     assert.equal(parseMoneyToMinor('  42.05  '), 4205);
     assert.equal(parseMoneyToMinor('0.01'), 1);
+    assert.equal(parseMoneyToMinor('1,500.00'), 150000);
+    assert.equal(parseMoneyToMinor('1,000,000.5'), 100000050);
+    assert.equal(parseMoneyToMinor('1000.50'), 100050);
   });
 
   it('supports zero only when allowZero is true', () => {
@@ -54,17 +80,43 @@ describe('parseMoneyToMinor', () => {
     );
   });
 
-  it('rejects invalid formats, >2 decimals, negatives, and unsafe integer overflows', () => {
+  it('supports negative values only when allowNegative is true', () => {
+    assert.equal(parseMoneyToMinor('-10', { allowNegative: true }), -1000);
+    assert.equal(parseMoneyToMinor('-0.01', { allowNegative: true }), -1);
+    assert.equal(
+      parseMoneyToMinor('-8,320.25', { allowNegative: true }),
+      -832025
+    );
+    assert.equal(
+      parseMoneyToMinor('-90071992547409.91', { allowNegative: true }),
+      -Number.MAX_SAFE_INTEGER
+    );
+
+    assert.throws(() => parseMoneyToMinor('-10'), /greater than zero/);
+    assert.throws(() => parseMoneyToMinor('-0.01'), /greater than zero/);
+    assert.throws(
+      () => parseMoneyToMinor('-10', { allowZero: true }),
+      /cannot be negative/
+    );
+    assert.throws(
+      () => parseMoneyToMinor('-90071992547409.92', { allowNegative: true }),
+      /maximum safe integer/
+    );
+  });
+
+  it('rejects invalid formats, malformed commas, >2 decimals, and unsafe integer overflows', () => {
     for (const invalid of [
       '',
       '   ',
       'abc',
       '12.345',
       '0.001',
-      '-10',
-      '-0.01',
       '+10',
-      '1,000.00',
+      '1,2.00',
+      '1,00,000',
+      ',100',
+      '1000,000',
+      '1,000,',
       '.50',
       '10.',
       'NaN',
@@ -374,5 +426,119 @@ describe('csv.ts sanitization and RFC-4180 formatting', () => {
       ]),
       '2026-04-15 12:00,expense,GCash,"Food, Dining",150.50,\'=CMD()'
     );
+  });
+});
+
+describe('toFieldErrors', () => {
+  it('filters out undefined entries and preserves string arrays', () => {
+    assert.deepEqual(
+      toFieldErrors({
+        name: ['Account name is required'],
+        note: undefined,
+        amount_minor: ['Amount must be greater than zero'],
+      }),
+      {
+        name: ['Account name is required'],
+        amount_minor: ['Amount must be greater than zero'],
+      }
+    );
+  });
+});
+
+describe('dates.ts timezone and month utilities', () => {
+  it('exposes defaults and resolves safe timezones', () => {
+    assert.equal(DEFAULT_TIMEZONE, 'Asia/Manila');
+    assert.equal(DEFAULT_CURRENCY, 'PHP');
+    assert.equal(resolveSafeTimeZone('Asia/Manila'), 'Asia/Manila');
+    assert.equal(resolveSafeTimeZone('  UTC  '), 'UTC');
+    assert.equal(resolveSafeTimeZone('America/New_York'), 'America/New_York');
+    assert.equal(resolveSafeTimeZone(null), 'Asia/Manila');
+    assert.equal(resolveSafeTimeZone(undefined), 'Asia/Manila');
+    assert.equal(resolveSafeTimeZone('   '), 'Asia/Manila');
+    assert.equal(resolveSafeTimeZone('Mars/Olympus_Mons'), 'Asia/Manila');
+  });
+
+  it('returns YYYY-MM for getCurrentMonthInTimeZone', () => {
+    assert.match(getCurrentMonthInTimeZone('Asia/Manila'), /^\d{4}-(0[1-9]|1[0-2])$/);
+    assert.match(getCurrentMonthInTimeZone('Invalid/Zone'), /^\d{4}-(0[1-9]|1[0-2])$/);
+  });
+
+  it('shifts months accurately across year boundaries', () => {
+    assert.equal(shiftMonth('2026-04', -1), '2026-03');
+    assert.equal(shiftMonth('2026-04', 1), '2026-05');
+    assert.equal(shiftMonth('2026-01', -1), '2025-12');
+    assert.equal(shiftMonth('2026-12', 1), '2027-01');
+    assert.equal(shiftMonth('2026-04', -5), '2025-11');
+  });
+
+  it('formats month labels in long, short, and yearless short styles', () => {
+    assert.equal(formatMonthDisplay('2026-04'), 'April 2026');
+    assert.equal(formatMonthDisplay('2026-04', 'long'), 'April 2026');
+    assert.equal(formatMonthDisplay('2026-04', 'short'), 'Apr 2026');
+    assert.equal(formatMonthDisplay('2026-04', 'short', false), 'Apr');
+  });
+
+  it('computes exact UTC bounds for Asia/Manila, leap-year Feb 2024, and Dec->Jan rollover', () => {
+    assert.equal(
+      zonedMonthStartToUtcIso(2026, 4, 'Asia/Manila'),
+      '2026-03-31T16:00:00.000Z'
+    );
+    assert.deepEqual(getMonthBoundsUtcIso('2026-04', 'Asia/Manila'), {
+      startIso: '2026-03-31T16:00:00.000Z',
+      endIso: '2026-04-30T16:00:00.000Z',
+    });
+    assert.deepEqual(getMonthBoundsUtcIso('2024-02', 'Asia/Manila'), {
+      startIso: '2024-01-31T16:00:00.000Z',
+      endIso: '2024-02-29T16:00:00.000Z',
+    });
+    assert.deepEqual(getMonthBoundsUtcIso('2026-12', 'Asia/Manila'), {
+      startIso: '2026-11-30T16:00:00.000Z',
+      endIso: '2026-12-31T16:00:00.000Z',
+    });
+  });
+
+  it('formats timestamps in local timezone and escapes ILIKE wildcards', () => {
+    assert.equal(
+      formatOccurredAtLocal('2026-04-15T04:30:00.000Z', 'Asia/Manila'),
+      '2026-04-15 12:30'
+    );
+    assert.equal(
+      formatLedgerShortDate('2026-04-15T04:30:00.000Z', 'Asia/Manila'),
+      'Apr 15'
+    );
+    assert.equal(
+      escapeIlikePattern('100%_off\\deal'),
+      '100\\%\\_off\\\\deal'
+    );
+  });
+});
+
+describe('auth-redirect.ts resolveSafeNextPath', () => {
+  it('allows safe relative paths', () => {
+    assert.equal(resolveSafeNextPath('/dashboard'), '/dashboard');
+    assert.equal(
+      resolveSafeNextPath('/transactions?month=2026-04'),
+      '/transactions?month=2026-04'
+    );
+    assert.equal(resolveSafeNextPath('/budgets'), '/budgets');
+  });
+
+  it('falls back to /dashboard for missing, protocol-relative, external, or backslash paths', () => {
+    for (const unsafe of [
+      null,
+      '',
+      'dashboard',
+      'https://evil.example/dashboard',
+      '//evil.example/dashboard',
+      '/\\evil.example',
+      '\\/evil.example',
+      'javascript:alert(1)',
+    ]) {
+      assert.equal(
+        resolveSafeNextPath(unsafe),
+        '/dashboard',
+        `expected "${String(unsafe)}" to fall back to /dashboard`
+      );
+    }
   });
 });

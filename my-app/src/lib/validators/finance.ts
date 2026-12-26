@@ -53,16 +53,6 @@ export const createTransactionSchema = z.object({
   note: optionalNoteSchema,
 });
 
-export const updateTransactionSchema = z.object({
-  id: uuidSchema,
-  account_id: uuidSchema.optional(),
-  category_id: uuidSchema.nullable().optional(),
-  type: entryTransactionTypeSchema.optional(),
-  amount_minor: positiveMinorAmountSchema.optional(),
-  occurred_at: isoDatetimeSchema.optional(),
-  note: optionalNoteSchema,
-});
-
 export const deleteTransactionSchema = z.object({
   id: uuidSchema,
 });
@@ -99,9 +89,18 @@ export type CreateAccountInput = z.input<typeof createAccountSchema>;
 export type RenameAccountInput = z.input<typeof renameAccountSchema>;
 export type ArchiveAccountInput = z.input<typeof archiveAccountSchema>;
 export type CreateTransactionInput = z.input<typeof createTransactionSchema>;
-export type UpdateTransactionInput = z.input<typeof updateTransactionSchema>;
 export type DeleteTransactionInput = z.input<typeof deleteTransactionSchema>;
 export type CreateTransferInput = z.input<typeof createTransferSchema>;
 export type DeleteTransferInput = z.input<typeof deleteTransferSchema>;
 export type UpsertBudgetInput = z.input<typeof upsertBudgetSchema>;
 export type DeleteBudgetInput = z.input<typeof deleteBudgetSchema>;
+
+export function toFieldErrors(
+  raw: Record<string, string[] | undefined>
+): Record<string, string[]> {
+  return Object.fromEntries(
+    Object.entries(raw).filter((entry): entry is [string, string[]] =>
+      Array.isArray(entry[1])
+    )
+  );
+}

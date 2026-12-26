@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { resolveSafeNextPath } from '@/src/lib/auth-redirect';
 import { createClient } from '@/src/lib/supabase/server';
 
 const EMAIL_OTP_TYPES = [
@@ -14,18 +15,6 @@ type AllowedEmailOtpType = (typeof EMAIL_OTP_TYPES)[number];
 
 function isEmailOtpType(value: string): value is AllowedEmailOtpType {
   return (EMAIL_OTP_TYPES as readonly string[]).includes(value);
-}
-
-function resolveSafeNextPath(nextParam: string | null): string {
-  if (
-    nextParam &&
-    nextParam.startsWith('/') &&
-    !nextParam.startsWith('//') &&
-    !nextParam.includes('\\')
-  ) {
-    return nextParam;
-  }
-  return '/dashboard';
 }
 
 export async function GET(request: NextRequest): Promise<NextResponse> {

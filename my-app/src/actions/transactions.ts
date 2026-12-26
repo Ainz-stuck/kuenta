@@ -7,28 +7,17 @@ import {
   createTransferSchema,
   deleteTransactionSchema,
   deleteTransferSchema,
-  updateTransactionSchema,
+  toFieldErrors,
   type CreateTransactionInput,
   type CreateTransferInput,
   type DeleteTransactionInput,
   type DeleteTransferInput,
-  type UpdateTransactionInput,
 } from '@/src/lib/validators/finance';
 import type {
   ActionResult,
   Database,
   TransactionRow,
 } from '@/src/types/database.types';
-
-function toFieldErrors(
-  raw: Record<string, string[] | undefined>
-): Record<string, string[]> {
-  return Object.fromEntries(
-    Object.entries(raw).filter((entry): entry is [string, string[]] =>
-      Array.isArray(entry[1])
-    )
-  );
-}
 
 export async function createTransaction(
   input: CreateTransactionInput
@@ -50,6 +39,24 @@ export async function createTransaction(
 
   if (!user || authError) {
     return { success: false, error: 'Unauthorized' };
+  }
+
+  const { data: activeAccount, error: accountError } = await supabase
+    .from('accounts')
+    .select('id')
+    .eq('id', parsed.data.account_id)
+    .eq('user_id', user.id)
+    .eq('is_archived', false)
+    .maybeSingle();
+
+  if (accountError) {
+    return { success: false, error: accountError.message };
+  }
+  if (!activeAccount) {
+    return {
+      success: false,
+      error: 'Selected wallet is archived or not found',
+    };
   }
 
   const payload: Database['public']['Tables']['transactions']['Insert'] = {
@@ -80,83 +87,6 @@ export async function createTransaction(
   revalidatePath('/dashboard');
   revalidatePath('/transactions');
   revalidatePath('/budgets');
-  revalidatePath('/wallets');
-
-  return { success: true, data };
-}
-
-export async function updateTransaction(
-  input: UpdateTransactionInput
-): Promise<ActionResult<TransactionRow>> {
-  const parsed = updateTransactionSchema.safeParse(input);
-  if (!parsed.success) {
-    return {
-      success: false,
-      error: 'Validation failed',
-      fieldErrors: toFieldErrors(parsed.error.flatten().fieldErrors),
-    };
-  }
-
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (!user || authError) {
-    return { success: false, error: 'Unauthorized' };
-  }
-
-  const { id, ...fields } = parsed.data;
-  const updatePayload: Database['public']['Tables']['transactions']['Update'] =
-    {};
-
-  if (fields.account_id !== undefined) {
-    updatePayload.account_id = fields.account_id;
-  }
-  if (fields.category_id !== undefined) {
-    updatePayload.category_id = fields.category_id;
-  }
-  if (fields.type !== undefined) {
-    updatePayload.type = fields.type;
-  }
-  if (fields.amount_minor !== undefined) {
-    updatePayload.amount_minor = fields.amount_minor;
-  }
-  if (fields.occurred_at !== undefined) {
-    updatePayload.occurred_at = fields.occurred_at;
-  }
-  if (fields.note !== undefined) {
-    updatePayload.note = fields.note;
-  }
-
-  if (Object.keys(updatePayload).length === 0) {
-    return { success: false, error: 'No fields provided to update' };
-  }
-
-  const { data, error } = await supabase
-    .from('transactions')
-    .update(updatePayload)
-    .eq('id', id)
-    .eq('user_id', user.id)
-    .is('transfer_group_id', null)
-    .select()
-    .maybeSingle();
-
-  if (error) {
-    return { success: false, error: error.message };
-  }
-  if (!data) {
-    return {
-      success: false,
-      error: 'Transaction not found or transfer entries cannot be edited directly',
-    };
-  }
-
-  revalidatePath('/dashboard');
-  revalidatePath('/transactions');
-  revalidatePath('/budgets');
-  revalidatePath('/wallets');
 
   return { success: true, data };
 }
@@ -206,7 +136,6 @@ export async function deleteTransaction(
   revalidatePath('/dashboard');
   revalidatePath('/transactions');
   revalidatePath('/budgets');
-  revalidatePath('/wallets');
 
   return { success: true, data: { id: data.id } };
 }
@@ -252,7 +181,6 @@ export async function createTransfer(
 
   revalidatePath('/dashboard');
   revalidatePath('/transactions');
-  revalidatePath('/wallets');
 
   return { success: true, data: { transfer_group_id: data } };
 }
@@ -295,7 +223,6 @@ export async function deleteTransfer(
 
   revalidatePath('/dashboard');
   revalidatePath('/transactions');
-  revalidatePath('/wallets');
 
   return {
     success: true,

@@ -2,8 +2,14 @@ import { Suspense } from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { signOut } from '@/src/actions/auth';
 import { createClient } from '@/src/lib/supabase/server';
+import {
+  DEFAULT_CURRENCY,
+  escapeIlikePattern,
+  formatMonthDisplay,
+  getMonthBoundsUtcIso,
+  resolveSafeTimeZone,
+} from '@/src/lib/dates';
 import {
   monthSchema,
   transactionTypeSchema,
@@ -13,6 +19,7 @@ import {
   type LedgerTransactionItem,
 } from '@/src/components/transactions/LedgerTable';
 import { QuickAddModal } from '@/src/components/transactions/QuickAddModal';
+import { AppHeader } from '@/src/components/ui/FinanceChrome';
 import type {
   AccountBalanceRow,
   AccountType,
@@ -21,8 +28,6 @@ import type {
 } from '@/src/types/database.types';
 
 const PAGE_SIZE = 25;
-const DEFAULT_TIMEZONE = 'Asia/Manila';
-const DEFAULT_CURRENCY = 'PHP';
 const uuidSchema = z.uuid();
 
 interface RawSearchParams {
@@ -46,108 +51,6 @@ function firstParam(value: string | string[] | undefined): string {
   return (value ?? '').trim();
 }
 
-function resolveSafeTimeZone(timeZone: string | null | undefined): string {
-  const candidate = timeZone?.trim();
-  if (!candidate) {
-    return DEFAULT_TIMEZONE;
-  }
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: candidate });
-    return candidate;
-  } catch {
-    return DEFAULT_TIMEZONE;
-  }
-}
-
-function getZonedDateParts(
-  instantMs: number,
-  timeZone: string
-): {
-  year: number;
-  month: number;
-  day: number;
-  hour: number;
-  minute: number;
-  second: number;
-} {
-  const formatter = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  });
-
-  const parts = formatter.formatToParts(new Date(instantMs));
-  const lookup = (type: Intl.DateTimeFormatPartTypes): number => {
-    const part = parts.find((p) => p.type === type)?.value;
-    return part ? Number.parseInt(part, 10) : 0;
-  };
-
-  return {
-    year: lookup('year'),
-    month: lookup('month'),
-    day: lookup('day'),
-    hour: lookup('hour'),
-    minute: lookup('minute'),
-    second: lookup('second'),
-  };
-}
-
-function zonedMonthStartToUtcIso(
-  year: number,
-  month1To12: number,
-  timeZone: string
-): string {
-  const utcGuess = Date.UTC(year, month1To12 - 1, 1, 0, 0, 0);
-
-  const p1 = getZonedDateParts(utcGuess, timeZone);
-  const asUtc1 = Date.UTC(
-    p1.year,
-    p1.month - 1,
-    p1.day,
-    p1.hour,
-    p1.minute,
-    p1.second
-  );
-  const candidate = utcGuess - (asUtc1 - utcGuess);
-
-  const p2 = getZonedDateParts(candidate, timeZone);
-  const asUtc2 = Date.UTC(
-    p2.year,
-    p2.month - 1,
-    p2.day,
-    p2.hour,
-    p2.minute,
-    p2.second
-  );
-
-  return new Date(utcGuess - (asUtc2 - candidate)).toISOString();
-}
-
-function getMonthBoundsUtcIso(
-  month: string,
-  timeZone: string
-): { startIso: string; endIso: string } {
-  const [yearStr, monthStr] = month.split('-');
-  const year = Number.parseInt(yearStr, 10);
-  const monthNum = Number.parseInt(monthStr, 10);
-  const nextYear = monthNum === 12 ? year + 1 : year;
-  const nextMonth = monthNum === 12 ? 1 : monthNum + 1;
-
-  return {
-    startIso: zonedMonthStartToUtcIso(year, monthNum, timeZone),
-    endIso: zonedMonthStartToUtcIso(nextYear, nextMonth, timeZone),
-  };
-}
-
-function escapeIlikePattern(input: string): string {
-  return input.replace(/[\\%_]/g, (ch) => `\\${ch}`);
-}
-
 function buildFilterQueryString(params: {
   month?: string;
   accountId?: string;
@@ -167,81 +70,12 @@ function buildFilterQueryString(params: {
   return serialized ? `?${serialized}` : '';
 }
 
-function formatMonthLabel(month: string): string {
-  const [yearStr, monthStr] = month.split('-');
-  const year = Number.parseInt(yearStr, 10);
-  const monthNum = Number.parseInt(monthStr, 10);
-  const date = new Date(Date.UTC(year, monthNum - 1, 15));
-  return new Intl.DateTimeFormat('en-PH', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(date);
-}
-
-function TopNavBar({
-  rightSlot,
-}: {
-  rightSlot: React.ReactNode;
-}) {
-  return (
-    <header className="border-b border-zinc-200 bg-zinc-50">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <div className="flex items-center gap-6">
-          <Link
-            href="/dashboard"
-            className="inline-flex items-center gap-2 text-base font-semibold tracking-tight text-zinc-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900"
-          >
-            <svg
-              className="h-5 w-5 text-emerald-900"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.75}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="3" y="4" width="18" height="16" rx="2" />
-              <path d="M3 10h18" />
-              <path d="M8 15h3" />
-            </svg>
-            <span>Kuenta</span>
-          </Link>
-
-          <nav aria-label="Primary" className="flex items-center gap-1 sm:gap-2">
-            <Link
-              href="/dashboard"
-              className="rounded px-2.5 py-1.5 text-sm font-medium text-zinc-600 transition-colors duration-150 hover:bg-zinc-200/60 hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900"
-            >
-              Overview
-            </Link>
-            <Link
-              href="/transactions"
-              aria-current="page"
-              className="rounded border border-emerald-900/15 bg-emerald-900/10 px-2.5 py-1.5 text-sm font-semibold text-emerald-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900"
-            >
-              Ledger
-            </Link>
-            <Link
-              href="/budgets"
-              className="rounded px-2.5 py-1.5 text-sm font-medium text-zinc-600 transition-colors duration-150 hover:bg-zinc-200/60 hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900"
-            >
-              Budgets
-            </Link>
-          </nav>
-        </div>
-
-        <div className="flex items-center gap-2">{rightSlot}</div>
-      </div>
-    </header>
-  );
-}
-
 function LedgerSkeleton() {
   return (
     <div className="min-h-screen bg-white text-zinc-950">
-      <TopNavBar
+      <AppHeader
+        activePage="transactions"
+        showSignOut={false}
         rightSlot={
           <div
             aria-hidden="true"
@@ -390,44 +224,103 @@ async function LedgerWorkspace({
     categories.map((c) => [c.id, c.name])
   );
 
-  let txQuery = supabase
-    .from('transactions')
-    .select(
-      'id, account_id, category_id, type, amount_minor, occurred_at, transfer_group_id, note',
-      { count: 'exact' }
-    )
-    .eq('user_id', userId)
-    .order('occurred_at', { ascending: false })
-    .order('created_at', { ascending: false });
+  const activeFilters = {
+    month: month || undefined,
+    accountId: accountId || undefined,
+    categoryId: categoryId || undefined,
+    type: typeFilter || undefined,
+    q: q || undefined,
+  };
 
-  if (month) {
-    const { startIso, endIso } = getMonthBoundsUtcIso(month, timeZone);
-    txQuery = txQuery.gte('occurred_at', startIso).lt('occurred_at', endIso);
-  }
+  const monthBounds = month ? getMonthBoundsUtcIso(month, timeZone) : null;
+  const escapedQuery = q ? escapeIlikePattern(q) : null;
 
-  if (accountId) {
-    txQuery = txQuery.eq('account_id', accountId);
-  }
+  function applyTransactionFilters<
+    T extends {
+      eq: (col: string, val: string) => T;
+      gte: (col: string, val: string) => T;
+      lt: (col: string, val: string) => T;
+      is: (col: string, val: null) => T;
+      or: (filters: string) => T;
+      ilike: (col: string, pattern: string) => T;
+    },
+  >(baseQuery: T): T {
+    let query = baseQuery.eq('user_id', userId!);
 
-  if (categoryId) {
-    txQuery = txQuery.eq('category_id', categoryId);
-  }
+    if (monthBounds) {
+      query = query
+        .gte('occurred_at', monthBounds.startIso)
+        .lt('occurred_at', monthBounds.endIso);
+    }
 
-  if (typeFilter === 'transfer') {
-    txQuery = txQuery.or('transfer_group_id.not.is.null,type.eq.transfer');
-  } else if (typeFilter === 'expense') {
-    txQuery = txQuery.eq('type', 'expense').is('transfer_group_id', null);
-  } else if (typeFilter === 'income') {
-    txQuery = txQuery.eq('type', 'income').is('transfer_group_id', null);
-  }
+    if (accountId) {
+      query = query.eq('account_id', accountId);
+    }
 
-  if (q) {
-    txQuery = txQuery.ilike('note', `%${escapeIlikePattern(q)}%`);
+    if (categoryId) {
+      query = query.eq('category_id', categoryId);
+    }
+
+    if (typeFilter === 'transfer') {
+      query = query.or('transfer_group_id.not.is.null,type.eq.transfer');
+    } else if (typeFilter === 'expense') {
+      query = query.eq('type', 'expense').is('transfer_group_id', null);
+    } else if (typeFilter === 'income') {
+      query = query.eq('type', 'income').is('transfer_group_id', null);
+    }
+
+    if (escapedQuery) {
+      query = query.ilike('note', `%${escapedQuery}%`);
+    }
+
+    return query;
   }
 
   const rangeFrom = (currentPage - 1) * PAGE_SIZE;
   const rangeTo = rangeFrom + PAGE_SIZE - 1;
-  const txRes = await txQuery.range(rangeFrom, rangeTo);
+  const txRes = await applyTransactionFilters(
+    supabase
+      .from('transactions')
+      .select(
+        'id, account_id, category_id, type, amount_minor, occurred_at, transfer_group_id, note',
+        { count: 'exact' }
+      )
+      .order('occurred_at', { ascending: false })
+      .order('created_at', { ascending: false })
+  ).range(rangeFrom, rangeTo);
+
+  if (txRes.error?.code === 'PGRST103' && currentPage > 1) {
+    let exactCount = typeof txRes.count === 'number' ? txRes.count : null;
+    if (exactCount === null) {
+      const countRes = await applyTransactionFilters(
+        supabase
+          .from('transactions')
+          .select('id', { count: 'exact', head: true })
+      );
+      exactCount = countRes.count ?? 0;
+    }
+    const lastValidPage = Math.max(1, Math.ceil(exactCount / PAGE_SIZE));
+    const clampedPage = Math.min(lastValidPage, currentPage - 1);
+    redirect(
+      `/transactions${buildFilterQueryString({
+        ...activeFilters,
+        page: clampedPage,
+      })}`
+    );
+  }
+
+  const rawRows = txRes.data ?? [];
+  const totalCount = txRes.count ?? rawRows.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+
+  if (!txRes.error && currentPage > totalPages && totalCount > 0) {
+    redirect(
+      `/transactions${buildFilterQueryString({
+        ...activeFilters,
+        page: totalPages,
+      })}`
+    );
+  }
 
   const queryError =
     profileRes.error?.message ??
@@ -436,10 +329,6 @@ async function LedgerWorkspace({
     categoriesRes.error?.message ??
     txRes.error?.message ??
     null;
-
-  const rawRows = txRes.data ?? [];
-  const totalCount = txRes.count ?? rawRows.length;
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
   // Resolve counterpart wallet names for any atomic transfers shown on this page
   const transferGroupIds = Array.from(
@@ -500,13 +389,6 @@ async function LedgerWorkspace({
     };
   });
 
-  const activeFilters = {
-    month: month || undefined,
-    accountId: accountId || undefined,
-    categoryId: categoryId || undefined,
-    type: typeFilter || undefined,
-    q: q || undefined,
-  };
   const hasActiveFilters = Boolean(
     month || accountId || categoryId || typeFilter || q
   );
@@ -524,24 +406,16 @@ async function LedgerWorkspace({
 
   return (
     <div className="min-h-screen bg-white text-zinc-950">
-      <TopNavBar
+      <AppHeader
+        activePage="transactions"
+        month={month || undefined}
         rightSlot={
-          <>
-            <QuickAddModal
-              wallets={activeWallets}
-              categories={categories}
-              currencyCode={currencyCode}
-              triggerLabel="Quick add"
-            />
-            <form action={signOut}>
-              <button
-                type="submit"
-                className="inline-flex items-center justify-center rounded-sm border border-zinc-200 bg-white px-3 py-2 text-sm font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-              >
-                Sign out
-              </button>
-            </form>
-          </>
+          <QuickAddModal
+            wallets={activeWallets}
+            categories={categories}
+            currencyCode={currencyCode}
+            triggerLabel="Quick add"
+          />
         }
       />
 
@@ -552,7 +426,7 @@ async function LedgerWorkspace({
               Ledger
             </h1>
             <p className="mt-1 text-sm text-zinc-600 tabular-nums">
-              {month ? `${formatMonthLabel(month)} · ` : 'All periods · '}
+              {month ? `${formatMonthDisplay(month, 'long')} · ` : 'All periods · '}
               {totalCount === 1 ? '1 entry' : `${totalCount} entries`}
               {` · ${timeZone}`}
             </p>
@@ -583,6 +457,7 @@ async function LedgerWorkspace({
 
         {/* Flat hairline filter bar */}
         <form
+          key={currentHref}
           method="get"
           action="/transactions"
           aria-label="Filter transactions"

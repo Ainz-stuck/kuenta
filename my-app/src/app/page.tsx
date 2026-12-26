@@ -1,38 +1,41 @@
 import { cache, Suspense } from 'react';
 import Link from 'next/link';
 import {
+  BUDGET_STATUS_META,
+  BrandMark,
+  BudgetStatusBadge,
+  WALLET_TYPE_LABELS,
+  WalletTypeIcon,
+} from '@/src/components/ui/FinanceChrome';
+import {
   formatMoney,
   getBudgetPercent,
   getBudgetStatus,
 } from '@/src/lib/money';
 import { createClient } from '@/src/lib/supabase/server';
-import type { AccountType, BudgetStatus } from '@/src/types/database.types';
+import type { AccountType } from '@/src/types/database.types';
 
 const PREVIEW_CURRENCY = 'PHP';
 
 const SAMPLE_WALLETS: ReadonlyArray<{
   name: string;
   type: AccountType;
-  typeLabel: string;
   balanceMinor: number;
 }> = [
-  { name: 'Cash', type: 'cash', typeLabel: 'Cash', balanceMinor: 485050 },
+  { name: 'Cash', type: 'cash', balanceMinor: 485050 },
   {
     name: 'BPI Savings',
     type: 'bank',
-    typeLabel: 'Bank',
     balanceMinor: 6420000,
   },
   {
     name: 'GCash',
     type: 'e_wallet',
-    typeLabel: 'E-Wallet',
     balanceMinor: 1245075,
   },
   {
     name: 'Credit Card',
     type: 'credit_card',
-    typeLabel: 'Credit Card',
     balanceMinor: -832025,
   },
 ];
@@ -70,180 +73,11 @@ const SAMPLE_BUDGETS: ReadonlyArray<{
 
 const SAMPLE_TRANSFER_MINOR = 500000;
 
-const BUDGET_STATUS_META: Record<
-  BudgetStatus,
-  {
-    label: string;
-    badgeClass: string;
-    barClass: string;
-    noteClass: string;
-  }
-> = {
-  ok: {
-    label: 'OK',
-    badgeClass: 'border-emerald-200 bg-emerald-50 text-emerald-900',
-    barClass: 'bg-emerald-800',
-    noteClass: 'text-zinc-600',
-  },
-  warning: {
-    label: 'Warning',
-    badgeClass: 'border-amber-300 bg-amber-50 text-amber-950',
-    barClass: 'bg-amber-600',
-    noteClass: 'text-amber-900',
-  },
-  exceeded: {
-    label: 'Exceeded',
-    badgeClass: 'border-red-300 bg-red-50 text-red-900',
-    barClass: 'bg-red-700',
-    noteClass: 'text-red-800',
-  },
-};
-
 const getIsSignedIn = cache(async (): Promise<boolean> => {
   const supabase = await createClient();
   const { data, error } = await supabase.auth.getClaims();
   return !error && typeof data?.claims?.sub === 'string';
 });
-
-function BrandMark() {
-  return (
-    <svg
-      className="h-5 w-5 text-emerald-900"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.75}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <path d="M3 10h18M9 10v10" />
-    </svg>
-  );
-}
-
-function WalletTypeIcon({ type }: { type: AccountType }) {
-  switch (type) {
-    case 'cash':
-      return (
-        <svg
-          className="h-4 w-4 shrink-0 text-zinc-600"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.75}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <rect x="2" y="6" width="20" height="12" rx="2" />
-          <circle cx="12" cy="12" r="2.5" />
-          <path d="M6 12h.01M18 12h.01" />
-        </svg>
-      );
-    case 'bank':
-      return (
-        <svg
-          className="h-4 w-4 shrink-0 text-zinc-600"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.75}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M3 10h18M5 10v8M9 10v8M15 10v8M19 10v8M2 18h20M12 3l9 5H3l9-5Z" />
-        </svg>
-      );
-    case 'e_wallet':
-      return (
-        <svg
-          className="h-4 w-4 shrink-0 text-zinc-600"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.75}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <rect x="6" y="2.5" width="12" height="19" rx="2" />
-          <path d="M10 17.5h4" />
-        </svg>
-      );
-    case 'credit_card':
-      return (
-        <svg
-          className="h-4 w-4 shrink-0 text-zinc-600"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.75}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <rect x="2" y="5" width="20" height="14" rx="2" />
-          <path d="M2 10h20M6 15h4" />
-        </svg>
-      );
-  }
-}
-
-function BudgetStatusIcon({ status }: { status: BudgetStatus }) {
-  if (status === 'ok') {
-    return (
-      <svg
-        className="h-3 w-3 shrink-0"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.75}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M20 6 9 17l-5-5" />
-      </svg>
-    );
-  }
-  if (status === 'warning') {
-    return (
-      <svg
-        className="h-3 w-3 shrink-0"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.75}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
-        <path d="M12 9v4" />
-        <path d="M12 17h.01" />
-      </svg>
-    );
-  }
-  return (
-    <svg
-      className="h-3 w-3 shrink-0"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.75}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="10" />
-      <path d="M12 8v4" />
-      <path d="M12 16h.01" />
-    </svg>
-  );
-}
 
 function AuthCtaLinks({
   isSignedIn,
@@ -432,7 +266,7 @@ export default function HomePage() {
                             {wallet.name}
                           </span>
                           <span className="shrink-0 rounded-xs border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[11px] font-medium text-zinc-700">
-                            {wallet.typeLabel}
+                            {WALLET_TYPE_LABELS[wallet.type]}
                           </span>
                         </div>
                         <span
@@ -487,12 +321,7 @@ export default function HomePage() {
                             <span className="text-sm font-medium text-zinc-950">
                               {budget.category}
                             </span>
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-xs border px-1.5 py-0.5 text-[11px] font-medium leading-none ${meta.badgeClass}`}
-                            >
-                              <BudgetStatusIcon status={status} />
-                              <span>{meta.label}</span>
-                            </span>
+                            <BudgetStatusBadge status={status} />
                             <span className="text-xs font-medium tabular-nums text-zinc-600">
                               {percentLabel}
                             </span>

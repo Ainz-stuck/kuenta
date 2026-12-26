@@ -3,125 +3,31 @@ import { z } from 'zod';
 import { createClient } from '@/src/lib/supabase/server';
 import { formatCsvRow } from '@/src/lib/csv';
 import {
+  DEFAULT_CURRENCY,
+  escapeIlikePattern,
+  formatOccurredAtLocal,
+  getMonthBoundsUtcIso,
+  resolveSafeTimeZone,
+} from '@/src/lib/dates';
+import {
   monthSchema,
   transactionTypeSchema,
 } from '@/src/lib/validators/finance';
+import type { TransactionType } from '@/src/types/database.types';
 
 const uuidSchema = z.uuid();
-const DEFAULT_TIMEZONE = 'Asia/Manila';
-const DEFAULT_CURRENCY = 'PHP';
+const EXPORT_BATCH_SIZE = 1000;
+const MAX_EXPORT_ROWS = 50_000;
 
-function resolveSafeTimeZone(timeZone: string | null | undefined): string {
-  const candidate = timeZone?.trim();
-  if (!candidate) {
-    return DEFAULT_TIMEZONE;
-  }
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: candidate });
-    return candidate;
-  } catch {
-    return DEFAULT_TIMEZONE;
-  }
-}
-
-function getZonedDateParts(
-  instantMs: number,
-  timeZone: string
-): {
-  year: number;
-  month: number;
-  day: number;
-  hour: number;
-  minute: number;
-  second: number;
-} {
-  const formatter = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  });
-
-  const parts = formatter.formatToParts(new Date(instantMs));
-  const lookup = (type: Intl.DateTimeFormatPartTypes): number => {
-    const part = parts.find((p) => p.type === type)?.value;
-    return part ? Number.parseInt(part, 10) : 0;
-  };
-
-  return {
-    year: lookup('year'),
-    month: lookup('month'),
-    day: lookup('day'),
-    hour: lookup('hour'),
-    minute: lookup('minute'),
-    second: lookup('second'),
-  };
-}
-
-/**
- * Converts a wall-clock YYYY-MM-01 00:00:00 in an IANA timezone to its exact UTC ISO timestamp.
- */
-function zonedMonthStartToUtcIso(
-  year: number,
-  month1To12: number,
-  timeZone: string
-): string {
-  const utcGuess = Date.UTC(year, month1To12 - 1, 1, 0, 0, 0);
-
-  const p1 = getZonedDateParts(utcGuess, timeZone);
-  const asUtc1 = Date.UTC(
-    p1.year,
-    p1.month - 1,
-    p1.day,
-    p1.hour,
-    p1.minute,
-    p1.second
-  );
-  const offset1 = asUtc1 - utcGuess;
-  const candidate = utcGuess - offset1;
-
-  const p2 = getZonedDateParts(candidate, timeZone);
-  const asUtc2 = Date.UTC(
-    p2.year,
-    p2.month - 1,
-    p2.day,
-    p2.hour,
-    p2.minute,
-    p2.second
-  );
-  const offset2 = asUtc2 - candidate;
-
-  return new Date(utcGuess - offset2).toISOString();
-}
-
-function getMonthBoundsUtcIso(
-  month: string,
-  timeZone: string
-): { startIso: string; endIso: string } {
-  const [yearStr, monthStr] = month.split('-');
-  const year = Number.parseInt(yearStr, 10);
-  const monthNum = Number.parseInt(monthStr, 10);
-  const nextYear = monthNum === 12 ? year + 1 : year;
-  const nextMonth = monthNum === 12 ? 1 : monthNum + 1;
-
-  return {
-    startIso: zonedMonthStartToUtcIso(year, monthNum, timeZone),
-    endIso: zonedMonthStartToUtcIso(nextYear, nextMonth, timeZone),
-  };
-}
-
-function formatOccurredAtLocal(isoTimestamp: string, timeZone: string): string {
-  const instantMs = Date.parse(isoTimestamp);
-  if (Number.isNaN(instantMs)) {
-    return isoTimestamp;
-  }
-  const p = getZonedDateParts(instantMs, timeZone);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${p.year}-${pad(p.month)}-${pad(p.day)} ${pad(p.hour)}:${pad(p.minute)}`;
+interface ExportTransactionRow {
+  id: string;
+  account_id: string;
+  category_id: string | null;
+  type: TransactionType;
+  amount_minor: number;
+  occurred_at: string;
+  transfer_group_id: string | null;
+  note: string | null;
 }
 
 function formatMinorPlainDecimal(amountMinor: number): string {
@@ -131,10 +37,6 @@ function formatMinorPlainDecimal(amountMinor: number): string {
   const whole = abs / BigInt(100);
   const frac = (abs % BigInt(100)).toString().padStart(2, '0');
   return `${negative ? '-' : ''}${whole}.${frac}`;
-}
-
-function escapeIlikePattern(input: string): string {
-  return input.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 
 export async function GET(request: NextRequest) {
@@ -223,45 +125,85 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  const userId = user.id;
   const currencyCode = profile?.currency_code?.trim() || DEFAULT_CURRENCY;
   const timeZone = resolveSafeTimeZone(profile?.timezone);
 
-  let txQuery = supabase
-    .from('transactions')
-    .select(
-      'id, account_id, category_id, type, amount_minor, occurred_at, transfer_group_id, note'
-    )
-    .eq('user_id', user.id)
-    .order('occurred_at', { ascending: false })
-    .order('created_at', { ascending: false });
+  const monthBounds = month ? getMonthBoundsUtcIso(month, timeZone) : null;
+  const escapedQuery = rawQuery ? escapeIlikePattern(rawQuery) : null;
 
-  if (month) {
-    const { startIso, endIso } = getMonthBoundsUtcIso(month, timeZone);
-    txQuery = txQuery.gte('occurred_at', startIso).lt('occurred_at', endIso);
-  }
+  async function fetchAllTransactions(): Promise<{
+    data: ExportTransactionRow[] | null;
+    error: { message: string } | null;
+  }> {
+    const allRows: ExportTransactionRow[] = [];
 
-  if (accountId) {
-    txQuery = txQuery.eq('account_id', accountId);
-  }
+    for (
+      let offset = 0;
+      offset < MAX_EXPORT_ROWS;
+      offset += EXPORT_BATCH_SIZE
+    ) {
+      let txQuery = supabase
+        .from('transactions')
+        .select(
+          'id, account_id, category_id, type, amount_minor, occurred_at, transfer_group_id, note'
+        )
+        .eq('user_id', userId)
+        .order('occurred_at', { ascending: false })
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false });
 
-  if (categoryId) {
-    txQuery = txQuery.eq('category_id', categoryId);
-  }
+      if (monthBounds) {
+        txQuery = txQuery
+          .gte('occurred_at', monthBounds.startIso)
+          .lt('occurred_at', monthBounds.endIso);
+      }
 
-  if (typeFilter === 'transfer') {
-    txQuery = txQuery.or('transfer_group_id.not.is.null,type.eq.transfer');
-  } else if (typeFilter === 'expense') {
-    txQuery = txQuery.eq('type', 'expense').is('transfer_group_id', null);
-  } else if (typeFilter === 'income') {
-    txQuery = txQuery.eq('type', 'income').is('transfer_group_id', null);
-  }
+      if (accountId) {
+        txQuery = txQuery.eq('account_id', accountId);
+      }
 
-  if (rawQuery) {
-    txQuery = txQuery.ilike('note', `%${escapeIlikePattern(rawQuery)}%`);
+      if (categoryId) {
+        txQuery = txQuery.eq('category_id', categoryId);
+      }
+
+      if (typeFilter === 'transfer') {
+        txQuery = txQuery.or('transfer_group_id.not.is.null,type.eq.transfer');
+      } else if (typeFilter === 'expense') {
+        txQuery = txQuery.eq('type', 'expense').is('transfer_group_id', null);
+      } else if (typeFilter === 'income') {
+        txQuery = txQuery.eq('type', 'income').is('transfer_group_id', null);
+      }
+
+      if (escapedQuery) {
+        txQuery = txQuery.ilike('note', `%${escapedQuery}%`);
+      }
+
+      const { data, error } = await txQuery.range(
+        offset,
+        offset + EXPORT_BATCH_SIZE - 1
+      );
+
+      if (error) {
+        if (error.code === 'PGRST103' && offset > 0) {
+          break;
+        }
+        return { data: null, error };
+      }
+
+      const batch = (data ?? []) as ExportTransactionRow[];
+      allRows.push(...batch);
+
+      if (batch.length < EXPORT_BATCH_SIZE) {
+        break;
+      }
+    }
+
+    return { data: allRows, error: null };
   }
 
   const [txResult, accountsResult, categoriesResult] = await Promise.all([
-    txQuery,
+    fetchAllTransactions(),
     supabase.from('accounts').select('id, name').eq('user_id', user.id),
     supabase.from('categories').select('id, name'),
   ]);

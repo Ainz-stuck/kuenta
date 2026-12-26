@@ -1,15 +1,17 @@
 import type { BudgetStatus } from '@/src/types/database.types';
 
-const MONEY_INPUT_REGEX = /^\d+(\.\d{1,2})?$/;
+const MONEY_INPUT_REGEX = /^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/;
 const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
 
 export interface ParseMoneyOptions {
   allowZero?: boolean;
+  allowNegative?: boolean;
 }
 
 /**
- * Parses a decimal currency string (e.g. "150.50", "0.1", "100") into integer minor units
- * using string splitting and BigInt math to avoid IEEE-754 floating-point rounding bugs.
+ * Parses a decimal currency string (e.g. "150.50", "1,500.00", "-8,320.25", "100")
+ * into integer minor units using string splitting and BigInt math to avoid
+ * IEEE-754 floating-point rounding bugs.
  */
 export function parseMoneyToMinor(
   input: string,
@@ -20,16 +22,29 @@ export function parseMoneyToMinor(
     throw new Error('Amount must be a valid decimal with up to 2 decimal places');
   }
 
-  const [wholePart, fracPart = ''] = normalized.split('.');
+  const isNegative = normalized.startsWith('-');
+  const unsigned = (isNegative ? normalized.slice(1) : normalized).replace(
+    /,/g,
+    ''
+  );
+  const [wholePart, fracPart = ''] = unsigned.split('.');
   const minorPart = fracPart.padEnd(2, '0');
-  const minorBigInt = BigInt(wholePart) * BigInt(100) + BigInt(minorPart);
+  const absMinorBigInt = BigInt(wholePart) * BigInt(100) + BigInt(minorPart);
+  const minorBigInt = isNegative ? -absMinorBigInt : absMinorBigInt;
 
-  if (minorBigInt > MAX_SAFE_BIGINT) {
+  if (minorBigInt > MAX_SAFE_BIGINT || minorBigInt < -MAX_SAFE_BIGINT) {
     throw new Error('Amount exceeds maximum safe integer');
   }
 
   const minor = Number(minorBigInt);
-  if (!options?.allowZero && minor <= 0) {
+  if (!options?.allowNegative && minor < 0) {
+    throw new Error(
+      options?.allowZero
+        ? 'Amount cannot be negative'
+        : 'Amount must be greater than zero'
+    );
+  }
+  if (!options?.allowZero && minor === 0) {
     throw new Error('Amount must be greater than zero');
   }
 

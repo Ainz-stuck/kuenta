@@ -5,13 +5,17 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { deleteBudget, upsertBudget } from '@/src/actions/budgets';
 import {
+  BUDGET_STATUS_META,
+  BudgetStatusBadge,
+} from '@/src/components/ui/FinanceChrome';
+import { formatMonthDisplay } from '@/src/lib/dates';
+import {
   formatMoney,
   getBudgetPercent,
   getBudgetStatus,
   parseMoneyToMinor,
 } from '@/src/lib/money';
 import type {
-  BudgetStatus,
   CategoryRow,
   MonthlyBudgetSummaryRow,
 } from '@/src/types/database.types';
@@ -22,101 +26,6 @@ export interface BudgetListProps {
   month: string;
   currencyCode?: string;
   compact?: boolean;
-}
-
-const STATUS_META: Record<
-  BudgetStatus,
-  {
-    label: string;
-    badgeClass: string;
-    barClass: string;
-    remainingClass: string;
-  }
-> = {
-  ok: {
-    label: 'OK',
-    badgeClass: 'border-emerald-200 bg-emerald-50 text-emerald-900',
-    barClass: 'bg-emerald-800',
-    remainingClass: 'text-zinc-600',
-  },
-  warning: {
-    label: 'Warning',
-    badgeClass: 'border-amber-300 bg-amber-50 text-amber-950',
-    barClass: 'bg-amber-600',
-    remainingClass: 'text-amber-900',
-  },
-  exceeded: {
-    label: 'Exceeded',
-    badgeClass: 'border-red-300 bg-red-50 text-red-900',
-    barClass: 'bg-red-700',
-    remainingClass: 'text-red-800',
-  },
-};
-
-function StatusIcon({ status }: { status: BudgetStatus }): React.JSX.Element {
-  if (status === 'ok') {
-    return (
-      <svg
-        className="h-3 w-3 shrink-0"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.75}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M20 6 9 17l-5-5" />
-      </svg>
-    );
-  }
-  if (status === 'warning') {
-    return (
-      <svg
-        className="h-3 w-3 shrink-0"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.75}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
-        <path d="M12 9v4" />
-        <path d="M12 17h.01" />
-      </svg>
-    );
-  }
-  return (
-    <svg
-      className="h-3 w-3 shrink-0"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.75}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="10" />
-      <path d="M12 8v4" />
-      <path d="M12 16h.01" />
-    </svg>
-  );
-}
-
-function formatMonthLabel(month: string): string {
-  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
-  if (!match) {
-    return month;
-  }
-  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1));
-  return new Intl.DateTimeFormat('en-PH', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(date);
 }
 
 function formatMinorToDecimalInput(minor: number): string {
@@ -171,7 +80,7 @@ export function BudgetList({
     : defaultCategoryId;
 
   const isUpdatingExisting = budgetedCategoryIds.has(activeCategoryId);
-  const monthLabel = useMemo(() => formatMonthLabel(month), [month]);
+  const monthLabel = useMemo(() => formatMonthDisplay(month, 'long'), [month]);
 
   function handleSelectForEdit(budget: MonthlyBudgetSummaryRow) {
     setSelectedCategoryId(budget.category_id);
@@ -453,7 +362,7 @@ export function BudgetList({
             const fillWidthPct = Math.min(Math.max(percent, 0), 100);
             const percentDisplay =
               percent % 1 === 0 ? `${percent.toFixed(0)}%` : `${percent.toFixed(1)}%`;
-            const meta = STATUS_META[status];
+            const meta = BUDGET_STATUS_META[status];
             const isOver = budget.remaining_minor < 0;
             const remainingLabel = isOver
               ? `Over by ${formatMoney(Math.abs(budget.remaining_minor), currencyCode)}`
@@ -471,12 +380,7 @@ export function BudgetList({
                       <span className="truncate text-sm font-medium text-zinc-950">
                         {budget.category_name}
                       </span>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-xs border px-1.5 py-0.5 text-[11px] font-medium leading-none ${meta.badgeClass}`}
-                      >
-                        <StatusIcon status={status} />
-                        <span>{meta.label}</span>
-                      </span>
+                      <BudgetStatusBadge status={status} />
                       <span className="text-xs font-medium tabular-nums text-zinc-600">
                         {percentDisplay}
                       </span>
@@ -551,7 +455,7 @@ export function BudgetList({
                     <span className="tabular-nums text-zinc-600">
                       Alert tick at {thresholdPct}%
                     </span>
-                    <span className={`font-medium tabular-nums text-right ${meta.remainingClass}`}>
+                    <span className={`font-medium tabular-nums text-right ${meta.noteClass}`}>
                       {remainingLabel}
                     </span>
                   </div>

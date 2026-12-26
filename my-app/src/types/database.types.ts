@@ -212,6 +212,28 @@ export type Database = {
           percent_used: number;
         }[];
       };
+      get_monthly_cashflow: {
+        Args: {
+          p_month: string;
+          p_months?: number;
+        };
+        Returns: {
+          month: string;
+          income_minor: number;
+          expense_minor: number;
+        }[];
+      };
+      get_monthly_category_spend: {
+        Args: {
+          p_month: string;
+        };
+        Returns: {
+          category_id: string | null;
+          category_name: string;
+          category_color: string;
+          amount_minor: number;
+        }[];
+      };
     };
     Enums: {
       account_type: AccountType;
@@ -233,3 +255,7 @@ export type AccountBalanceRow =
   Database['public']['Functions']['get_account_balances']['Returns'][number];
 export type MonthlyBudgetSummaryRow =
   Database['public']['Functions']['get_monthly_budget_summary']['Returns'][number];
+export type MonthlyCashflowRow =
+  Database['public']['Functions']['get_monthly_cashflow']['Returns'][number];
+export type MonthlyCategorySpendRow =
+  Database['public']['Functions']['get_monthly_category_spend']['Returns'][number];

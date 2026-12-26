@@ -1,9 +1,16 @@
 import React, { Suspense } from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { signOut } from '@/src/actions/auth';
 import { BudgetList } from '@/src/components/budgets/BudgetList';
 import { QuickAddModal } from '@/src/components/transactions/QuickAddModal';
+import { AppHeader } from '@/src/components/ui/FinanceChrome';
+import {
+  DEFAULT_CURRENCY,
+  formatMonthDisplay,
+  getCurrentMonthInTimeZone,
+  resolveSafeTimeZone,
+  shiftMonth,
+} from '@/src/lib/dates';
 import {
   formatMoney,
   getBudgetPercent,
@@ -21,59 +28,6 @@ interface BudgetsPageProps {
   searchParams: Promise<{ month?: string | string[] }>;
 }
 
-function getCurrentMonthInTimeZone(timeZone: string): string {
-  const safeTimeZone = timeZone || 'Asia/Manila';
-  try {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: safeTimeZone,
-      year: 'numeric',
-      month: '2-digit',
-    }).formatToParts(new Date());
-    const year = parts.find((p) => p.type === 'year')?.value;
-    const month = parts.find((p) => p.type === 'month')?.value;
-    if (year && month) {
-      return `${year}-${month}`;
-    }
-  } catch {
-    // Fall back to Asia/Manila if stored timezone is unrecognized.
-  }
-
-  const fallbackParts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Manila',
-    year: 'numeric',
-    month: '2-digit',
-  }).formatToParts(new Date());
-  const year = fallbackParts.find((p) => p.type === 'year')?.value ?? '2026';
-  const month = fallbackParts.find((p) => p.type === 'month')?.value ?? '01';
-  return `${year}-${month}`;
-}
-
-function shiftMonth(month: string, delta: number): string {
-  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
-  if (!match) {
-    return month;
-  }
-  const date = new Date(
-    Date.UTC(Number(match[1]), Number(match[2]) - 1 + delta, 1)
-  );
-  const year = date.getUTCFullYear();
-  const nextMonth = String(date.getUTCMonth() + 1).padStart(2, '0');
-  return `${year}-${nextMonth}`;
-}
-
-function formatMonthDisplay(month: string, style: 'long' | 'short' = 'long'): string {
-  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
-  if (!match) {
-    return month;
-  }
-  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1));
-  return new Intl.DateTimeFormat('en-PH', {
-    month: style,
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(date);
-}
-
 function BudgetsSkeleton(): React.JSX.Element {
   return (
     <div
@@ -81,26 +35,18 @@ function BudgetsSkeleton(): React.JSX.Element {
       aria-label="Loading monthly budgets"
       className="min-h-screen bg-white text-zinc-950"
     >
-      <header className="border-b border-zinc-200 bg-zinc-50">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-6">
-            <span className="text-base font-semibold tracking-tight text-zinc-950">
-              Kuenta
-            </span>
-            <div className="flex items-center gap-4">
-              <div className="h-4 w-16 rounded-xs bg-zinc-200/80 animate-pulse motion-reduce:animate-none" />
-              <div className="h-4 w-14 rounded-xs bg-zinc-200/80 animate-pulse motion-reduce:animate-none" />
-              <div className="h-4 w-16 rounded-xs bg-zinc-300/80 animate-pulse motion-reduce:animate-none" />
-            </div>
-          </div>
+      <AppHeader
+        activePage="budgets"
+        showSignOut={false}
+        rightSlot={
           <div className="flex items-center gap-2">
             <div className="h-9 w-36 rounded-sm bg-zinc-200/80 animate-pulse motion-reduce:animate-none" />
             <div className="h-9 w-32 rounded-sm bg-emerald-900/20 animate-pulse motion-reduce:animate-none" />
           </div>
-        </div>
-      </header>
+        }
+      />
 
-      <main className="mx-auto max-w-5xl space-y-8 px-4 py-8 sm:px-6">
+      <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="space-y-2">
             <div className="h-7 w-48 rounded-xs bg-zinc-200/80 animate-pulse motion-reduce:animate-none" />
@@ -201,8 +147,8 @@ async function BudgetsContent({
     queryErrors.push(`Categories: ${categoriesResult.error.message}`);
   }
 
-  const currencyCode = profileResult.data?.currency_code ?? 'PHP';
-  const timezone = profileResult.data?.timezone ?? 'Asia/Manila';
+  const currencyCode = profileResult.data?.currency_code?.trim() || DEFAULT_CURRENCY;
+  const timezone = resolveSafeTimeZone(profileResult.data?.timezone);
   const month =
     parsedMonthParam && parsedMonthParam.success
       ? parsedMonthParam.data
@@ -273,41 +219,13 @@ async function BudgetsContent({
 
   return (
     <div className="min-h-screen bg-white text-zinc-950">
-      <header className="border-b border-zinc-200 bg-zinc-50">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex flex-wrap items-center gap-6">
-            <Link
-              href="/dashboard"
-              className="text-base font-semibold tracking-tight text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-            >
-              Kuenta
-            </Link>
-
-            <nav aria-label="Primary navigation" className="flex items-center gap-1">
-              <Link
-                href={`/dashboard?month=${encodeURIComponent(month)}`}
-                className="rounded-sm px-2.5 py-1.5 text-sm font-medium text-zinc-600 transition-colors duration-150 hover:bg-zinc-200/60 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-              >
-                Overview
-              </Link>
-              <Link
-                href={`/transactions?month=${encodeURIComponent(month)}`}
-                className="rounded-sm px-2.5 py-1.5 text-sm font-medium text-zinc-600 transition-colors duration-150 hover:bg-zinc-200/60 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-              >
-                Ledger
-              </Link>
-              <Link
-                href={`/budgets?month=${encodeURIComponent(month)}`}
-                aria-current="page"
-                className="rounded-sm bg-emerald-900/10 px-2.5 py-1.5 text-sm font-semibold text-emerald-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-              >
-                Budgets
-              </Link>
-            </nav>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
+      <AppHeader
+        activePage="budgets"
+        month={month}
+        rightSlot={
+          <>
             <form
+              key={month}
               method="GET"
               action="/budgets"
               className="flex items-center gap-1.5"
@@ -335,20 +253,11 @@ async function BudgetsContent({
               categories={categories}
               currencyCode={currencyCode}
             />
+          </>
+        }
+      />
 
-            <form action={signOut}>
-              <button
-                type="submit"
-                className="inline-flex items-center justify-center rounded-sm border border-zinc-200 bg-white px-3 py-2 text-sm font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-              >
-                Sign out
-              </button>
-            </form>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-5xl space-y-8 px-4 py-8 sm:px-6">
+      <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-zinc-950">

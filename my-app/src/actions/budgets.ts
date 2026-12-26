@@ -4,21 +4,12 @@ import { revalidatePath } from 'next/cache';
 import { createClient } from '@/src/lib/supabase/server';
 import {
   deleteBudgetSchema,
+  toFieldErrors,
   upsertBudgetSchema,
   type DeleteBudgetInput,
   type UpsertBudgetInput,
 } from '@/src/lib/validators/finance';
 import type { ActionResult, BudgetRow } from '@/src/types/database.types';
-
-function toFieldErrors(
-  raw: Record<string, string[] | undefined>
-): Record<string, string[]> {
-  return Object.fromEntries(
-    Object.entries(raw).filter((entry): entry is [string, string[]] =>
-      Array.isArray(entry[1])
-    )
-  );
-}
 
 export async function upsertBudget(
   input: UpsertBudgetInput
@@ -40,6 +31,23 @@ export async function upsertBudget(
 
   if (!user || authError) {
     return { success: false, error: 'Unauthorized' };
+  }
+
+  const { data: expenseCategory, error: categoryError } = await supabase
+    .from('categories')
+    .select('id')
+    .eq('id', parsed.data.category_id)
+    .eq('type', 'expense')
+    .maybeSingle();
+
+  if (categoryError) {
+    return { success: false, error: categoryError.message };
+  }
+  if (!expenseCategory) {
+    return {
+      success: false,
+      error: 'Budgets can only be set on expense categories',
+    };
   }
 
   const { data, error } = await supabase

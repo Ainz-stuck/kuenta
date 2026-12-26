@@ -7,6 +7,10 @@ import {
   createAccount,
   renameAccount,
 } from '@/src/actions/accounts';
+import {
+  WALLET_TYPE_LABELS,
+  WalletTypeIcon,
+} from '@/src/components/ui/FinanceChrome';
 import { formatMoney, parseMoneyToMinor } from '@/src/lib/money';
 import type { AccountBalanceRow, AccountType } from '@/src/types/database.types';
 
@@ -14,13 +18,6 @@ export interface WalletGridProps {
   wallets: AccountBalanceRow[];
   currencyCode?: string;
 }
-
-const WALLET_TYPE_LABELS: Record<AccountType, string> = {
-  cash: 'Cash',
-  bank: 'Bank',
-  e_wallet: 'E-Wallet',
-  credit_card: 'Credit Card',
-};
 
 const WALLET_TYPE_OPTIONS: { value: AccountType; label: string }[] = [
   { value: 'cash', label: 'Cash' },
@@ -35,75 +32,6 @@ function normalizeWalletCopy(message: string): string {
     .replace(/\bAccount\b/g, 'Wallet')
     .replace(/\baccounts\b/g, 'wallets')
     .replace(/\baccount\b/g, 'wallet');
-}
-
-function WalletTypeIcon({ type }: { type: AccountType }) {
-  switch (type) {
-    case 'cash':
-      return (
-        <svg
-          className="h-4 w-4 shrink-0 text-zinc-600"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.75}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <rect x="2" y="6" width="20" height="12" rx="2" />
-          <circle cx="12" cy="12" r="2.5" />
-          <path d="M6 12h.01M18 12h.01" />
-        </svg>
-      );
-    case 'bank':
-      return (
-        <svg
-          className="h-4 w-4 shrink-0 text-zinc-600"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.75}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M3 10h18M5 10v8M9 10v8M15 10v8M19 10v8M2 18h20M12 3l9 5H3l9-5Z" />
-        </svg>
-      );
-    case 'e_wallet':
-      return (
-        <svg
-          className="h-4 w-4 shrink-0 text-zinc-600"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.75}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <rect x="6" y="2.5" width="12" height="19" rx="2" />
-          <path d="M10 17.5h4" />
-        </svg>
-      );
-    case 'credit_card':
-      return (
-        <svg
-          className="h-4 w-4 shrink-0 text-zinc-600"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.75}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <rect x="2" y="5" width="20" height="14" rx="2" />
-          <path d="M2 10h20M6 15h4" />
-        </svg>
-      );
-  }
 }
 
 export function WalletGrid({
@@ -158,15 +86,15 @@ export function WalletGrid({
       return;
     }
 
-    const cleanedBalance = newBalance.trim().replace(/,/g, '');
     let initialMinor = 0;
     try {
-      initialMinor = parseMoneyToMinor(cleanedBalance || '0', {
+      initialMinor = parseMoneyToMinor(newBalance.trim() || '0', {
         allowZero: true,
+        allowNegative: true,
       });
     } catch {
       setFormError(
-        'Opening balance must be a valid non-negative amount with up to 2 decimal places.'
+        'Opening balance must be a valid amount with up to 2 decimal places (negative amounts allowed for credit cards, e.g. -8320.25).'
       );
       return;
     }
@@ -368,7 +296,7 @@ export function WalletGrid({
                 value={newBalance}
                 onChange={(e) => setNewBalance(e.target.value)}
                 disabled={isPending}
-                placeholder="0.00"
+                placeholder={newType === 'credit_card' ? '-8320.25' : '0.00'}
                 className="w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-right text-sm tabular-nums text-zinc-950 placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 disabled:bg-zinc-100"
               />
             </div>

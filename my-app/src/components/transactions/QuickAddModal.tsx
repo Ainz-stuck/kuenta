@@ -4,10 +4,10 @@ import React, { useEffect, useId, useMemo, useRef, useState, useTransition } fro
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createTransaction, createTransfer } from '@/src/actions/transactions';
+import { WALLET_TYPE_LABELS } from '@/src/components/ui/FinanceChrome';
 import { formatMoney, parseMoneyToMinor } from '@/src/lib/money';
 import type {
   AccountBalanceRow,
-  AccountType,
   CategoryRow,
 } from '@/src/types/database.types';
 
@@ -26,13 +26,6 @@ const TABS: { id: ModalTab; label: string }[] = [
   { id: 'income', label: 'Income' },
   { id: 'transfer', label: 'Transfer' },
 ];
-
-const WALLET_TYPE_LABELS: Record<AccountType, string> = {
-  cash: 'Cash',
-  bank: 'Bank',
-  e_wallet: 'E-Wallet',
-  credit_card: 'Credit Card',
-};
 
 function getCurrentLocalDateTimeInput(): string {
   const now = new Date();
@@ -94,6 +87,7 @@ export function QuickAddModal({
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const amountInputRef = useRef<HTMLInputElement>(null);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const idPrefix = useId();
 
   const [isOpen, setIsOpen] = useState(false);
@@ -202,6 +196,7 @@ export function QuickAddModal({
     const direction = event.key === 'ArrowRight' ? 1 : -1;
     const nextIndex = (index + direction + TABS.length) % TABS.length;
     handleTabChange(TABS[nextIndex].id);
+    tabRefs.current[nextIndex]?.focus();
   }
 
   function handleFromWalletChange(nextFromId: string) {
@@ -431,6 +426,9 @@ export function QuickAddModal({
               return (
                 <button
                   key={tab.id}
+                  ref={(el) => {
+                    tabRefs.current[index] = el;
+                  }}
                   type="button"
                   role="tab"
                   aria-selected={selected}
