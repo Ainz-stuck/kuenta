@@ -3,7 +3,11 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { BudgetList } from '@/src/components/budgets/BudgetList';
 import { QuickAddModal } from '@/src/components/transactions/QuickAddModal';
-import { AppHeader } from '@/src/components/ui/FinanceChrome';
+import {
+  AppHeader,
+  MoneyDisplay,
+  StatCard,
+} from '@/src/components/ui/FinanceChrome';
 import {
   DEFAULT_CURRENCY,
   formatMonthDisplay,
@@ -12,7 +16,6 @@ import {
   shiftMonth,
 } from '@/src/lib/dates';
 import {
-  formatMoney,
   getBudgetPercent,
   getBudgetStatus,
 } from '@/src/lib/money';
@@ -39,30 +42,30 @@ function BudgetsSkeleton(): React.JSX.Element {
         activePage="budgets"
         showSignOut={false}
         rightSlot={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="h-9 w-36 rounded-sm bg-zinc-200/80 animate-pulse motion-reduce:animate-none" />
             <div className="h-9 w-32 rounded-sm bg-emerald-900/20 animate-pulse motion-reduce:animate-none" />
           </div>
         }
       />
 
-      <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6">
+      <main className="mx-auto max-w-6xl space-y-10 px-4 py-8 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="space-y-2">
             <div className="h-7 w-48 rounded-xs bg-zinc-200/80 animate-pulse motion-reduce:animate-none" />
             <div className="h-4 w-64 rounded-xs bg-zinc-100 animate-pulse motion-reduce:animate-none" />
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="h-8 w-24 rounded-sm bg-zinc-100 animate-pulse motion-reduce:animate-none" />
             <div className="h-8 w-24 rounded-sm bg-zinc-100 animate-pulse motion-reduce:animate-none" />
           </div>
         </div>
 
-        <div className="grid grid-cols-2 border-y border-zinc-200 sm:grid-cols-4">
+        <div className="grid grid-cols-1 divide-y divide-zinc-200 border-y border-zinc-200 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
           {Array.from({ length: 4 }).map((_, index) => (
             <div
               key={index}
-              className="space-y-2 border-b border-zinc-200 px-4 py-4 sm:border-r sm:border-b-0 sm:last:border-r-0"
+              className="space-y-2 py-4 sm:px-4 lg:px-6 lg:py-5"
             >
               <div className="h-3.5 w-20 rounded-xs bg-zinc-200/70 animate-pulse motion-reduce:animate-none" />
               <div className="h-6 w-28 rounded-xs bg-zinc-200 animate-pulse motion-reduce:animate-none" />
@@ -240,7 +243,7 @@ async function BudgetsContent({
               key={month}
               method="GET"
               action="/budgets"
-              className="flex items-center gap-1.5"
+              className="flex flex-wrap items-center gap-1.5"
             >
               <label htmlFor="budgets-month-picker" className="sr-only">
                 Select budget month
@@ -250,11 +253,11 @@ async function BudgetsContent({
                 type="month"
                 name="month"
                 defaultValue={month}
-                className="rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-sm tabular-nums text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-1"
+                className="min-w-0 max-w-full rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-sm tabular-nums text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
               />
               <button
                 type="submit"
-                className="rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-sm font-medium text-zinc-800 transition-colors duration-150 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                className="shrink-0 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-sm font-medium text-zinc-800 transition-colors duration-150 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
               >
                 Go
               </button>
@@ -269,7 +272,7 @@ async function BudgetsContent({
         }
       />
 
-      <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6">
+      <main className="mx-auto max-w-6xl space-y-10 px-4 py-8 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-zinc-950">
@@ -281,7 +284,7 @@ async function BudgetsContent({
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Link
               href={`/budgets?month=${encodeURIComponent(prevMonth)}`}
               className="inline-flex items-center gap-1 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
@@ -352,77 +355,84 @@ async function BudgetsContent({
           </div>
         ) : null}
 
-        <section
-          aria-label="Monthly budget summary"
-          className="grid grid-cols-2 border-y border-zinc-200 sm:grid-cols-4"
-        >
-          <div className="border-r border-b border-zinc-200 px-4 py-4 sm:border-b-0">
-            <p className="text-xs font-medium text-zinc-600">Total budgeted</p>
-            <p className="mt-1.5 text-right text-lg font-semibold tabular-nums text-zinc-950">
-              {formatMoney(totalBudgetedMinor, currencyCode)}
-            </p>
-            <p className="mt-1 text-right text-xs tabular-nums text-zinc-600">
-              {budgets.length}{' '}
-              {budgets.length === 1 ? 'category' : 'categories'}
-            </p>
-          </div>
+        <section aria-label="Monthly budget summary">
+          <dl className="grid grid-cols-1 divide-y divide-zinc-200 border-y border-zinc-200 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+            <StatCard
+              label="Total budgeted"
+              value={
+                <MoneyDisplay
+                  amountMinor={totalBudgetedMinor}
+                  currencyCode={currencyCode}
+                  className="text-xl font-semibold tracking-tight"
+                />
+              }
+              caption={`${budgets.length} ${budgets.length === 1 ? 'category' : 'categories'}`}
+              className="py-4 sm:pr-6 lg:py-5"
+            />
 
-          <div className="border-b border-zinc-200 px-4 py-4 sm:border-r sm:border-b-0">
-            <p className="text-xs font-medium text-zinc-600">Total spent</p>
-            <p className="mt-1.5 text-right text-lg font-semibold tabular-nums text-zinc-950">
-              {formatMoney(totalSpentMinor, currencyCode)}
-            </p>
-            <p className="mt-1 text-right text-xs tabular-nums text-zinc-600">
-              {budgets.length > 0
-                ? `${overallPercent.toFixed(1)}% of total limit`
-                : 'No limits set'}
-            </p>
-          </div>
+            <StatCard
+              label="Total spent"
+              value={
+                <MoneyDisplay
+                  amountMinor={totalSpentMinor}
+                  currencyCode={currencyCode}
+                  className="text-xl font-semibold tracking-tight"
+                />
+              }
+              caption={
+                budgets.length > 0
+                  ? `${overallPercent.toFixed(1)}% of total limit`
+                  : 'No limits set'
+              }
+              className="py-4 sm:border-l sm:border-zinc-200 sm:pl-6 lg:border-l-0 lg:px-6 lg:py-5"
+            />
 
-          <div className="border-r border-zinc-200 px-4 py-4">
-            <p className="text-xs font-medium text-zinc-600">
-              {totalRemainingMinor < 0 ? 'Over budget' : 'Remaining'}
-            </p>
-            <p
-              className={`mt-1.5 text-right text-lg font-semibold tabular-nums ${
-                totalRemainingMinor < 0 ? 'text-red-800' : 'text-emerald-900'
-              }`}
-            >
-              {formatMoney(Math.abs(totalRemainingMinor), currencyCode)}
-            </p>
-            <p className="mt-1 text-right text-xs text-zinc-600">
-              {totalRemainingMinor < 0
-                ? 'Above combined limit'
-                : 'Available headroom'}
-            </p>
-          </div>
+            <StatCard
+              label={totalRemainingMinor < 0 ? 'Over budget' : 'Remaining'}
+              value={
+                <MoneyDisplay
+                  amountMinor={Math.abs(totalRemainingMinor)}
+                  currencyCode={currencyCode}
+                  tone={totalRemainingMinor < 0 ? 'negative' : 'positive'}
+                  className="text-xl font-semibold tracking-tight"
+                />
+              }
+              caption={
+                totalRemainingMinor < 0
+                  ? 'Above combined limit'
+                  : 'Available headroom'
+              }
+              className="py-4 sm:border-t sm:border-zinc-200 sm:pr-6 lg:border-t-0 lg:px-6 lg:py-5"
+            />
 
-          <div className="px-4 py-4">
-            <p className="text-xs font-medium text-zinc-600">Alerts</p>
-            <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1.5 text-xs font-medium tabular-nums">
-              <span
-                className={`rounded-xs border px-1.5 py-0.5 ${
-                  exceededCount > 0
-                    ? 'border-red-300 bg-red-50 text-red-900'
-                    : 'border-zinc-200 bg-zinc-50 text-zinc-600'
-                }`}
-              >
-                {exceededCount} Exceeded
-              </span>
-              <span
-                className={`rounded-xs border px-1.5 py-0.5 ${
-                  warningCount > 0
-                    ? 'border-amber-300 bg-amber-50 text-amber-950'
-                    : 'border-zinc-200 bg-zinc-50 text-zinc-600'
-                }`}
-              >
-                {warningCount} Warning
-              </span>
-            </div>
-            <p className="mt-1.5 text-right text-xs tabular-nums text-zinc-600">
-              {okCount} OK
-            </p>
-          </div>
+            <StatCard
+              label="Alerts"
+              value={
+                <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium tabular-nums">
+                  <span
+                    className={`rounded-xs border px-1.5 py-0.5 ${
+                      exceededCount > 0
+                        ? 'border-red-300 bg-red-50 text-red-900'
+                        : 'border-zinc-200 bg-zinc-50 text-zinc-600'
+                    }`}
+                  >
+                    {exceededCount} Exceeded
+                  </span>
+                  <span
+                    className={`rounded-xs border px-1.5 py-0.5 ${
+                      warningCount > 0
+                        ? 'border-amber-300 bg-amber-50 text-amber-950'
+                        : 'border-zinc-200 bg-zinc-50 text-zinc-600'
+                    }`}
+                  >
+                    {warningCount} Warning
+                  </span>
+                </div>
+              }
+              caption={`${okCount} OK`}
+              className="py-4 sm:border-t sm:border-l sm:border-zinc-200 sm:pl-6 lg:border-t-0 lg:border-l-0 lg:pl-6 lg:py-5"
+            />
+          </dl>
         </section>
 
         <section aria-label="Category budgets">

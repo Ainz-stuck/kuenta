@@ -7,7 +7,11 @@ import {
   deleteTransaction,
   deleteTransfer,
 } from '@/src/actions/transactions';
-import { WALLET_TYPE_LABELS } from '@/src/components/ui/FinanceChrome';
+import {
+  EmptyState,
+  MoneyDisplay,
+  WALLET_TYPE_LABELS,
+} from '@/src/components/ui/FinanceChrome';
 import { formatMoney } from '@/src/lib/money';
 import type {
   AccountType,
@@ -72,9 +76,9 @@ function TypeBadge({
 }) {
   if (isTransfer) {
     return (
-      <span className="inline-flex items-center gap-1 rounded border border-zinc-300 bg-zinc-100 px-1.5 py-0.5 text-xs font-medium text-zinc-800">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-xs border border-zinc-300 bg-zinc-100 px-1.5 py-0.5 text-xs font-medium text-zinc-800">
         <svg
-          className="h-3.5 w-3.5 shrink-0 text-zinc-600"
+          className="h-3.5 w-3.5 shrink-0 text-zinc-700"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -93,7 +97,7 @@ function TypeBadge({
 
   if (type === 'income') {
     return (
-      <span className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-900">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-xs border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-900">
         <svg
           className="h-3.5 w-3.5 shrink-0 text-emerald-800"
           viewBox="0 0 24 24"
@@ -113,9 +117,9 @@ function TypeBadge({
   }
 
   return (
-    <span className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-xs font-medium text-zinc-700">
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-xs border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-xs font-medium text-zinc-800">
       <svg
-        className="h-3.5 w-3.5 shrink-0 text-zinc-500"
+        className="h-3.5 w-3.5 shrink-0 text-zinc-600"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -182,46 +186,29 @@ export function LedgerTable({
 
   if (transactions.length === 0) {
     return (
-      <section
-        aria-label="Ledger entries"
-        className="border-y border-zinc-200 bg-white px-4 py-14 text-center"
-      >
-        <div className="mx-auto flex max-w-md flex-col items-center">
-          <div className="mb-3 flex h-10 w-10 items-center justify-center rounded border border-zinc-200 bg-zinc-50 text-zinc-600">
-            <svg
-              className="h-5 w-5"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.75}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M4 6h16" />
-              <path d="M4 12h16" />
-              <path d="M4 18h10" />
-            </svg>
-          </div>
-          <h2 className="text-base font-semibold text-zinc-950">
-            {hasActiveFilters
+      <section aria-label="Ledger entries">
+        <EmptyState
+          title={
+            hasActiveFilters
               ? 'No transactions match these filters'
-              : 'No transactions recorded yet'}
-          </h2>
-          <p className="mt-1.5 text-sm text-zinc-600">
-            {hasActiveFilters
+              : 'No transactions recorded yet'
+          }
+          description={
+            hasActiveFilters
               ? 'Try widening your month, wallet, category, type, or search note — or reset filters to see your full ledger.'
-              : 'Log your first expense, income, or wallet-to-wallet transfer with Quick add to start tracking your balances.'}
-          </p>
-          {hasActiveFilters && (
-            <Link
-              href={clearFiltersHref}
-              className="mt-4 inline-flex items-center rounded border border-zinc-300 bg-white px-3.5 py-1.5 text-sm font-medium text-zinc-900 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900"
-            >
-              Reset filters
-            </Link>
-          )}
-        </div>
+              : 'Log your first expense, income, or wallet-to-wallet transfer with Quick add to start tracking your balances.'
+          }
+          action={
+            hasActiveFilters ? (
+              <Link
+                href={clearFiltersHref}
+                className="inline-flex items-center rounded-sm border border-zinc-300 bg-white px-3.5 py-1.5 text-sm font-medium text-zinc-900 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+              >
+                Reset filters
+              </Link>
+            ) : undefined
+          }
+        />
       </section>
     );
   }
@@ -231,9 +218,9 @@ export function LedgerTable({
       {errorMessage && (
         <div
           role="alert"
-          className="mb-4 flex items-start justify-between gap-3 rounded border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-900"
+          className="mb-4 flex items-start justify-between gap-3 rounded-sm border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-900"
         >
-          <div className="flex items-start gap-2">
+          <div className="flex min-w-0 items-start gap-2">
             <svg
               className="mt-0.5 h-4 w-4 shrink-0 text-red-700"
               viewBox="0 0 24 24"
@@ -248,12 +235,12 @@ export function LedgerTable({
               <path d="M12 8v4" />
               <path d="M12 16h.01" />
             </svg>
-            <span>{errorMessage}</span>
+            <span className="break-words">{errorMessage}</span>
           </div>
           <button
             type="button"
             onClick={() => setErrorMessage(null)}
-            className="shrink-0 rounded px-1.5 py-0.5 text-xs font-medium text-red-800 hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+            className="shrink-0 rounded-sm px-1.5 py-0.5 text-xs font-medium text-red-800 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-2"
           >
             Dismiss
           </button>
@@ -302,9 +289,6 @@ export function LedgerTable({
               const isDeleting = isPending && deletingKey === actionKey;
               const { date, time } = formatDateParts(tx.occurred_at, timeZone);
               const formattedAmount = formatMoney(tx.amount_minor, currencyCode);
-              const signedAmount = isInflow
-                ? `+${formattedAmount}`
-                : `-${formattedAmount}`;
 
               const primaryTitle = isTransfer
                 ? tx.counterpart_account_name
@@ -330,34 +314,34 @@ export function LedgerTable({
                       {date}
                     </div>
                     {time && (
-                      <div className="text-xs text-zinc-500 tabular-nums">
+                      <div className="text-xs text-zinc-600 tabular-nums">
                         {time}
                       </div>
                     )}
                   </td>
 
-                  <td className="px-4 py-3 align-top">
-                    <div className="font-medium text-zinc-950">
+                  <td className="min-w-0 px-4 py-3 align-top">
+                    <div className="break-words font-medium text-zinc-950">
                       {primaryTitle}
                     </div>
                     {tx.note && (
-                      <p className="mt-0.5 max-w-prose text-xs text-zinc-600">
+                      <p className="mt-0.5 max-w-prose break-words text-xs text-zinc-600">
                         {tx.note}
                       </p>
                     )}
                     {isTransfer && (
-                      <p className="mt-0.5 text-xs text-zinc-500">
+                      <p className="mt-0.5 text-xs text-zinc-600">
                         Excluded from spending &amp; budgets
                       </p>
                     )}
                   </td>
 
-                  <td className="px-4 py-3 align-top">
-                    <div className="font-medium text-zinc-900">
+                  <td className="min-w-0 px-4 py-3 align-top">
+                    <div className="break-words font-medium text-zinc-900">
                       {tx.account_name}
                     </div>
                     {tx.account_type && (
-                      <div className="text-xs text-zinc-500">
+                      <div className="text-xs text-zinc-600">
                         {WALLET_TYPE_LABELS[tx.account_type]}
                       </div>
                     )}
@@ -367,16 +351,14 @@ export function LedgerTable({
                     <TypeBadge isTransfer={isTransfer} type={tx.type} />
                   </td>
 
-                  <td
-                    className={`whitespace-nowrap px-4 py-3 text-right align-top font-semibold tabular-nums ${
-                      isTransfer
-                        ? 'text-zinc-600'
-                        : isIncome
-                          ? 'text-emerald-800'
-                          : 'text-zinc-950'
-                    }`}
-                  >
-                    {signedAmount}
+                  <td className="whitespace-nowrap px-4 py-3 text-right align-top">
+                    <MoneyDisplay
+                      amountMinor={tx.amount_minor}
+                      currencyCode={currencyCode}
+                      signMode={isInflow ? 'inflow' : 'outflow'}
+                      tone={isTransfer ? 'muted' : isIncome ? 'positive' : 'default'}
+                      className="font-semibold"
+                    />
                   </td>
 
                   <td className="whitespace-nowrap px-4 py-3 text-right align-top">
@@ -392,7 +374,7 @@ export function LedgerTable({
                             type="button"
                             disabled={isPending}
                             onClick={() => handleConfirmDelete(tx)}
-                            className="rounded border border-red-300 bg-red-700 px-2 py-1 text-xs font-medium text-white transition-colors duration-150 hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                            className="rounded-sm border border-red-300 bg-red-700 px-2 py-1 text-xs font-medium text-white transition-colors duration-150 hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-2"
                           >
                             {isDeleting ? 'Deleting…' : 'Confirm'}
                           </button>
@@ -400,7 +382,7 @@ export function LedgerTable({
                             type="button"
                             disabled={isPending}
                             onClick={() => setConfirmKey(null)}
-                            className="rounded border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900"
+                            className="rounded-sm border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
                           >
                             Cancel
                           </button>
@@ -419,7 +401,7 @@ export function LedgerTable({
                             ? `Delete paired transfer of ${formattedAmount}`
                             : `Delete ${primaryTitle} of ${formattedAmount}`
                         }
-                        className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900"
+                        className="inline-flex items-center gap-1 rounded-sm px-2 py-1 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
                       >
                         <svg
                           className="h-3.5 w-3.5"
@@ -460,9 +442,6 @@ export function LedgerTable({
           const isDeleting = isPending && deletingKey === actionKey;
           const { date, time } = formatDateParts(tx.occurred_at, timeZone);
           const formattedAmount = formatMoney(tx.amount_minor, currencyCode);
-          const signedAmount = isInflow
-            ? `+${formattedAmount}`
-            : `-${formattedAmount}`;
 
           const primaryTitle = isTransfer
             ? tx.counterpart_account_name
@@ -477,36 +456,32 @@ export function LedgerTable({
           return (
             <li
               key={tx.id}
-              className={`px-3 py-3 transition-colors duration-150 ${
+              className={`min-w-0 px-3 py-3 transition-colors duration-150 ${
                 isConfirming ? 'bg-red-50/50' : 'bg-white'
               }`}
             >
               {/* Line 1: primary label + type cue + right-aligned tabular amount */}
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="truncate text-sm font-medium text-zinc-950">
+              <div className="flex min-w-0 items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <span className="min-w-0 max-w-full truncate text-sm font-medium text-zinc-950">
                       {primaryTitle}
                     </span>
                     <TypeBadge isTransfer={isTransfer} type={tx.type} />
                   </div>
                 </div>
-                <span
-                  className={`shrink-0 text-right text-sm font-semibold tabular-nums ${
-                    isTransfer
-                      ? 'text-zinc-600'
-                      : isIncome
-                        ? 'text-emerald-800'
-                        : 'text-zinc-950'
-                  }`}
-                >
-                  {signedAmount}
-                </span>
+                <MoneyDisplay
+                  amountMinor={tx.amount_minor}
+                  currencyCode={currencyCode}
+                  signMode={isInflow ? 'inflow' : 'outflow'}
+                  tone={isTransfer ? 'muted' : isIncome ? 'positive' : 'default'}
+                  className="shrink-0 text-right text-sm font-semibold"
+                />
               </div>
 
               {/* Line 2: wallet, timestamp, note/exclusion, and inline delete action */}
-              <div className="mt-1.5 flex items-end justify-between gap-3">
-                <div className="min-w-0 text-xs text-zinc-600">
+              <div className="mt-1.5 flex min-w-0 items-end justify-between gap-3">
+                <div className="min-w-0 flex-1 text-xs text-zinc-600">
                   <p className="truncate">
                     <span className="font-medium text-zinc-800">
                       {tx.account_name}
@@ -518,10 +493,12 @@ export function LedgerTable({
                     </span>
                   </p>
                   {tx.note && (
-                    <p className="mt-0.5 truncate text-zinc-600">{tx.note}</p>
+                    <p className="mt-0.5 break-words text-zinc-600">
+                      {tx.note}
+                    </p>
                   )}
                   {isTransfer && (
-                    <p className="mt-0.5 text-zinc-500">
+                    <p className="mt-0.5 text-zinc-600">
                       Excluded from spending &amp; budgets
                     </p>
                   )}
@@ -540,7 +517,7 @@ export function LedgerTable({
                         ? `Delete paired transfer of ${formattedAmount}`
                         : `Delete ${primaryTitle} of ${formattedAmount}`
                     }
-                    className="shrink-0 rounded px-2 py-1 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900"
+                    className="shrink-0 rounded-sm px-2 py-1 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
                   >
                     Delete
                   </button>
@@ -551,7 +528,7 @@ export function LedgerTable({
                 <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-red-200/80 pt-2">
                   <span className="text-xs font-medium text-red-800">
                     {tx.transfer_group_id
-                      ? 'Deletes both legs of this transfer.'
+                      ? 'Removes both transfer legs'
                       : 'Remove this transaction?'}
                   </span>
                   <div className="flex items-center gap-1.5">
@@ -559,7 +536,7 @@ export function LedgerTable({
                       type="button"
                       disabled={isPending}
                       onClick={() => handleConfirmDelete(tx)}
-                      className="rounded border border-red-300 bg-red-700 px-2.5 py-1 text-xs font-medium text-white transition-colors duration-150 hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                      className="rounded-sm border border-red-300 bg-red-700 px-2.5 py-1 text-xs font-medium text-white transition-colors duration-150 hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-2"
                     >
                       {isDeleting ? 'Deleting…' : 'Confirm'}
                     </button>
@@ -567,7 +544,7 @@ export function LedgerTable({
                       type="button"
                       disabled={isPending}
                       onClick={() => setConfirmKey(null)}
-                      className="rounded border border-zinc-300 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900"
+                      className="rounded-sm border border-zinc-300 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
                     >
                       Cancel
                     </button>

@@ -1,16 +1,17 @@
 'use client';
 
-import React, { useId, useMemo, useState, useTransition } from 'react';
+import React, { useId, useMemo, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { deleteBudget, upsertBudget } from '@/src/actions/budgets';
 import {
   BUDGET_STATUS_META,
   BudgetStatusBadge,
+  EmptyState,
+  MoneyDisplay,
 } from '@/src/components/ui/FinanceChrome';
 import { formatMonthDisplay } from '@/src/lib/dates';
 import {
-  formatMoney,
   getBudgetPercent,
   getBudgetStatus,
   parseMoneyToMinor,
@@ -45,6 +46,7 @@ export function BudgetList({
 }: BudgetListProps): React.JSX.Element {
   const router = useRouter();
   const idPrefix = useId();
+  const limitInputRef = useRef<HTMLInputElement>(null);
 
   const expenseCategories = useMemo(
     () => categories.filter((category) => category.type === 'expense'),
@@ -64,6 +66,7 @@ export function BudgetList({
   }, [budgetedCategoryIds, expenseCategories]);
 
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(defaultCategoryId);
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [limitInput, setLimitInput] = useState('');
   const [thresholdInput, setThresholdInput] = useState('80');
   const [formError, setFormError] = useState<string | null>(null);
@@ -80,14 +83,51 @@ export function BudgetList({
     : defaultCategoryId;
 
   const isUpdatingExisting = budgetedCategoryIds.has(activeCategoryId);
+  const isEditing = editingCategoryId !== null;
   const monthLabel = useMemo(() => formatMonthDisplay(month, 'long'), [month]);
 
+  function clearFieldError(field: string) {
+    setFormError(null);
+    setFieldErrors((prev) => {
+      if (!(field in prev)) {
+        return prev;
+      }
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  }
+
   function handleSelectForEdit(budget: MonthlyBudgetSummaryRow) {
+    setEditingCategoryId(budget.category_id);
     setSelectedCategoryId(budget.category_id);
     setLimitInput(formatMinorToDecimalInput(budget.limit_minor));
     setThresholdInput(String(budget.alert_threshold_pct));
     setFormError(null);
     setFieldErrors({});
+    setActionError(null);
+
+    requestAnimationFrame(() => {
+      limitInputRef.current?.focus();
+      limitInputRef.current?.select();
+    });
+  }
+
+  function handleCancelEdit() {
+    setEditingCategoryId(null);
+    setSelectedCategoryId(defaultCategoryId);
+    setLimitInput('');
+    setThresholdInput('80');
+    setFormError(null);
+    setFieldErrors({});
+  }
+
+  function handleCategoryChange(nextCategoryId: string) {
+    setSelectedCategoryId(nextCategoryId);
+    if (editingCategoryId && editingCategoryId !== nextCategoryId) {
+      setEditingCategoryId(null);
+    }
+    clearFieldError('category_id');
   }
 
   function handleSaveBudget(event: React.FormEvent<HTMLFormElement>) {
@@ -104,12 +144,16 @@ export function BudgetList({
     try {
       limitMinor = parseMoneyToMinor(limitInput);
     } catch (error) {
-      const message =
+      const baseMessage =
         error instanceof Error
           ? error.message
-          : 'Enter a valid monthly limit greater than zero.';
+          : 'Enter a valid monthly limit greater than zero';
+      const message = baseMessage.includes('e.g.')
+        ? baseMessage
+        : `${baseMessage} (e.g. 5,000.00).`;
       setFieldErrors({ limit_minor: [message] });
-      setFormError('Enter a valid monthly limit.');
+      setFormError('Enter a valid monthly limit (e.g. 5,000.00).');
+      limitInputRef.current?.focus();
       return;
     }
 
@@ -143,13 +187,14 @@ export function BudgetList({
         return;
       }
 
+      setEditingCategoryId(null);
       setLimitInput('');
       setThresholdInput('80');
       router.refresh();
     });
   }
 
-  function handleDeleteBudget(budgetId: string) {
+  function handleDeleteBudget(budgetId: string, categoryId: string) {
     if (isDeleting) {
       return;
     }
@@ -166,6 +211,9 @@ export function BudgetList({
         return;
       }
 
+      if (editingCategoryId === categoryId) {
+        handleCancelEdit();
+      }
       router.refresh();
     });
   }
@@ -189,7 +237,7 @@ export function BudgetList({
               id={`${idPrefix}-form-heading`}
               className="text-sm font-semibold text-zinc-950"
             >
-              Set monthly budget
+              {isEditing ? 'Edit monthly budget' : 'Set monthly budget'}
             </h2>
             <span className="text-xs text-zinc-600">{monthLabel}</span>
           </div>
@@ -211,7 +259,7 @@ export function BudgetList({
               ) : null}
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
-                <div className="sm:col-span-5">
+                <div className="sm:col-span-4">
                   <label
                     htmlFor={categoryFieldId}
                     className="mb-1 block text-xs font-medium text-zinc-700"
@@ -223,8 +271,8 @@ export function BudgetList({
                     name="category_id"
                     disabled={isSaving}
                     value={activeCategoryId}
-                    onChange={(event) => setSelectedCategoryId(event.target.value)}
-                    className="w-full rounded-sm border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-1 disabled:bg-zinc-100"
+                    onChange={(event) => handleCategoryChange(event.target.value)}
+                    className="w-full rounded-sm border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100"
                   >
                     {expenseCategories.map((category) => {
                       const exists = budgetedCategoryIds.has(category.id);
@@ -246,6 +294,7 @@ export function BudgetList({
                     Limit ({currencyCode})
                   </label>
                   <input
+                    ref={limitInputRef}
                     id={limitFieldId}
                     name="limit"
                     type="text"
@@ -253,11 +302,17 @@ export function BudgetList({
                     autoComplete="off"
                     required
                     disabled={isSaving}
-                    placeholder="5000.00"
+                    placeholder="5,000.00"
                     value={limitInput}
-                    onChange={(event) => setLimitInput(event.target.value)}
+                    onChange={(event) => {
+                      setLimitInput(event.target.value);
+                      clearFieldError('limit_minor');
+                    }}
                     aria-invalid={Boolean(limitError)}
-                    className={`w-full rounded-sm border bg-white px-3 py-2 text-right text-sm tabular-nums text-zinc-950 placeholder:text-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-1 disabled:bg-zinc-100 ${
+                    aria-describedby={
+                      limitError ? `${limitFieldId}-error` : `${limitFieldId}-hint`
+                    }
+                    className={`w-full rounded-sm border bg-white px-3 py-2 text-right text-sm tabular-nums text-zinc-950 placeholder:text-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100 ${
                       limitError ? 'border-red-600' : 'border-zinc-300'
                     }`}
                   />
@@ -279,19 +334,25 @@ export function BudgetList({
                     step={1}
                     disabled={isSaving}
                     value={thresholdInput}
-                    onChange={(event) => setThresholdInput(event.target.value)}
+                    onChange={(event) => {
+                      setThresholdInput(event.target.value);
+                      clearFieldError('alert_threshold_pct');
+                    }}
                     aria-invalid={Boolean(thresholdError)}
-                    className={`w-full rounded-sm border bg-white px-3 py-2 text-right text-sm tabular-nums text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-1 disabled:bg-zinc-100 ${
+                    aria-describedby={
+                      thresholdError ? `${thresholdFieldId}-error` : undefined
+                    }
+                    className={`w-full rounded-sm border bg-white px-3 py-2 text-right text-sm tabular-nums text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100 ${
                       thresholdError ? 'border-red-600' : 'border-zinc-300'
                     }`}
                   />
                 </div>
 
-                <div className="sm:col-span-2">
+                <div className="flex items-center gap-2 sm:col-span-3">
                   <button
                     type="submit"
                     disabled={isSaving}
-                    className="w-full rounded-sm bg-emerald-900 px-3.5 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="flex-1 rounded-sm bg-emerald-900 px-3.5 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {isSaving
                       ? 'Saving...'
@@ -299,15 +360,32 @@ export function BudgetList({
                         ? 'Update'
                         : 'Save'}
                   </button>
+                  {isEditing ? (
+                    <button
+                      type="button"
+                      onClick={handleCancelEdit}
+                      disabled={isSaving}
+                      className="rounded-sm border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-800 transition-colors duration-150 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                  ) : null}
                 </div>
               </div>
 
               {limitError || thresholdError ? (
-                <div className="space-y-0.5 text-xs text-red-700">
-                  {limitError ? <p>{limitError}</p> : null}
-                  {thresholdError ? <p>{thresholdError}</p> : null}
+                <div role="alert" className="space-y-0.5 text-xs text-red-700">
+                  {limitError ? <p id={`${limitFieldId}-error`}>{limitError}</p> : null}
+                  {thresholdError ? (
+                    <p id={`${thresholdFieldId}-error`}>{thresholdError}</p>
+                  ) : null}
                 </div>
-              ) : null}
+              ) : (
+                <p id={`${limitFieldId}-hint`} className="text-xs text-zinc-600">
+                  Enter monthly limits in {currencyCode} (e.g. 5,000.00). Default alert
+                  threshold is 80%.
+                </p>
+              )}
             </form>
           )}
         </section>
@@ -323,26 +401,25 @@ export function BudgetList({
       ) : null}
 
       {budgets.length === 0 ? (
-        <div className="border-y border-zinc-200 py-8 text-center">
-          <p className="text-sm font-medium text-zinc-900">
-            No monthly budgets set for {monthLabel}
-          </p>
-          <p className="mx-auto mt-1 max-w-md text-sm text-zinc-600">
-            {compact
+        <EmptyState
+          compact={compact}
+          title={`No monthly budgets set for ${monthLabel}`}
+          description={
+            compact
               ? 'Set category spending limits to track budget headroom and 80% warning thresholds before overspending.'
-              : 'Pick an expense category above and enter a peso limit to track your monthly spending runway.'}
-          </p>
-          {compact ? (
-            <div className="mt-4">
+              : 'Pick an expense category above and enter a peso limit (e.g. 5,000.00) to track your monthly spending runway.'
+          }
+          action={
+            compact ? (
               <Link
                 href={`/budgets?month=${encodeURIComponent(month)}`}
                 className="inline-flex items-center rounded-sm border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-900 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
               >
                 Set monthly budgets
               </Link>
-            </div>
-          ) : null}
-        </div>
+            ) : undefined
+          }
+        />
       ) : (
         <ul className="divide-y divide-zinc-200 border-y border-zinc-200">
           {budgets.map((budget) => {
@@ -364,15 +441,21 @@ export function BudgetList({
               percent % 1 === 0 ? `${percent.toFixed(0)}%` : `${percent.toFixed(1)}%`;
             const meta = BUDGET_STATUS_META[status];
             const isOver = budget.remaining_minor < 0;
-            const remainingLabel = isOver
-              ? `Over by ${formatMoney(Math.abs(budget.remaining_minor), currencyCode)}`
-              : `${formatMoney(budget.remaining_minor, currencyCode)} left`;
             const isRowDeleting = isDeleting && deletingId === budget.budget_id;
+            const isRowEditing = !compact && editingCategoryId === budget.category_id;
+            const thresholdCaption =
+              status === 'exceeded'
+                ? `Exceeded 100% limit · alert tick at ${thresholdPct}%`
+                : status === 'warning'
+                  ? `Reached ${thresholdPct}% alert threshold`
+                  : `Alert tick at ${thresholdPct}%`;
 
             return (
               <li
                 key={budget.budget_id}
-                className={`py-3.5 ${compact ? 'px-0' : 'px-1 sm:px-2'}`}
+                className={`py-3.5 transition-colors duration-150 ${
+                  compact ? 'px-0' : 'px-2 sm:px-3'
+                } ${isRowEditing ? 'bg-zinc-50' : ''}`}
               >
                 <div className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5">
@@ -384,17 +467,26 @@ export function BudgetList({
                       <span className="text-xs font-medium tabular-nums text-zinc-600">
                         {percentDisplay}
                       </span>
+                      {isRowEditing ? (
+                        <span className="rounded-xs border border-emerald-900/20 bg-emerald-900/10 px-1.5 py-0.5 text-[11px] font-medium leading-none text-emerald-950">
+                          Editing
+                        </span>
+                      ) : null}
                     </div>
 
                     <div className="flex items-baseline gap-3 text-right tabular-nums">
                       <div className="text-sm">
-                        <span className="font-semibold text-zinc-950">
-                          {formatMoney(budget.spent_minor, currencyCode)}
-                        </span>
+                        <MoneyDisplay
+                          amountMinor={budget.spent_minor}
+                          currencyCode={currencyCode}
+                          className="font-semibold"
+                        />
                         <span className="mx-1 text-zinc-400">/</span>
-                        <span className="text-zinc-600">
-                          {formatMoney(budget.limit_minor, currencyCode)}
-                        </span>
+                        <MoneyDisplay
+                          amountMinor={budget.limit_minor}
+                          currencyCode={currencyCode}
+                          tone="muted"
+                        />
                       </div>
 
                       {!compact ? (
@@ -404,16 +496,19 @@ export function BudgetList({
                             onClick={() => handleSelectForEdit(budget)}
                             disabled={isSaving || isRowDeleting}
                             aria-label={`Edit ${budget.category_name} budget`}
-                            className="rounded-xs px-1.5 py-0.5 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 disabled:opacity-50"
+                            aria-pressed={isRowEditing}
+                            className="rounded-sm px-2 py-0.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
                           >
                             Edit
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleDeleteBudget(budget.budget_id)}
+                            onClick={() =>
+                              handleDeleteBudget(budget.budget_id, budget.category_id)
+                            }
                             disabled={isRowDeleting}
                             aria-label={`Delete ${budget.category_name} budget`}
-                            className="rounded-xs px-1.5 py-0.5 text-xs font-medium text-red-700 transition-colors duration-150 hover:bg-red-50 hover:text-red-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700 disabled:opacity-50"
+                            className="rounded-sm px-2 py-0.5 text-xs font-medium text-red-700 transition-colors duration-150 hover:bg-red-50 hover:text-red-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
                           >
                             {isRowDeleting ? 'Deleting...' : 'Delete'}
                           </button>
@@ -433,7 +528,7 @@ export function BudgetList({
                       className="relative h-2 flex-1 rounded-xs bg-zinc-100 ring-1 ring-inset ring-zinc-200/80"
                     >
                       <div
-                        className={`h-full rounded-xs transition-[width] duration-200 ${meta.barClass}`}
+                        className={`h-full rounded-xs transition-[width] duration-200 motion-reduce:transition-none ${meta.barClass}`}
                         style={{ width: `${fillWidthPct}%` }}
                       />
                       <span
@@ -445,7 +540,9 @@ export function BudgetList({
                       {status === 'exceeded' ? (
                         <span
                           aria-hidden="true"
-                          className="pointer-events-none absolute -top-0.5 -bottom-0.5 right-0 w-1 rounded-r-xs bg-red-900"
+                          title="Budget limit exceeded"
+                          className="pointer-events-none absolute -top-0.5 -bottom-0.5 w-1 -translate-x-full rounded-xs bg-red-900"
+                          style={{ left: '100%' }}
                         />
                       ) : null}
                     </div>
@@ -453,10 +550,32 @@ export function BudgetList({
 
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="tabular-nums text-zinc-600">
-                      Alert tick at {thresholdPct}%
+                      {thresholdCaption}
                     </span>
-                    <span className={`font-medium tabular-nums text-right ${meta.noteClass}`}>
-                      {remainingLabel}
+                    <span className="font-medium tabular-nums text-right">
+                      {isOver ? (
+                        <span className="text-red-700">
+                          Over by{' '}
+                          <MoneyDisplay
+                            amountMinor={Math.abs(budget.remaining_minor)}
+                            currencyCode={currencyCode}
+                            tone="negative"
+                          />
+                        </span>
+                      ) : (
+                        <span
+                          className={
+                            status === 'warning' ? 'text-zinc-950' : 'text-zinc-600'
+                          }
+                        >
+                          <MoneyDisplay
+                            amountMinor={budget.remaining_minor}
+                            currencyCode={currencyCode}
+                            tone={status === 'warning' ? 'default' : 'muted'}
+                          />{' '}
+                          left
+                        </span>
+                      )}
                     </span>
                   </div>
                 </div>

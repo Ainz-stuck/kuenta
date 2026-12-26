@@ -9,7 +9,12 @@ import {
 } from '@/src/components/dashboard/CashflowCharts';
 import { WalletGrid } from '@/src/components/dashboard/WalletGrid';
 import { QuickAddModal } from '@/src/components/transactions/QuickAddModal';
-import { AppHeader } from '@/src/components/ui/FinanceChrome';
+import {
+  AppHeader,
+  EmptyState,
+  MoneyDisplay,
+  StatCard,
+} from '@/src/components/ui/FinanceChrome';
 import {
   DEFAULT_CURRENCY,
   formatLedgerShortDate,
@@ -18,7 +23,6 @@ import {
   resolveSafeTimeZone,
   shiftMonth,
 } from '@/src/lib/dates';
-import { formatMoney } from '@/src/lib/money';
 import { createClient } from '@/src/lib/supabase/server';
 import { monthSchema } from '@/src/lib/validators/finance';
 import type {
@@ -39,20 +43,27 @@ function DashboardSkeleton() {
         showSignOut={false}
         rightSlot={
           <div className="flex items-center gap-2">
-            <div className="h-8 w-36 animate-pulse rounded-md bg-zinc-200" />
-            <div className="h-8 w-24 animate-pulse rounded-md bg-zinc-200" />
+            <div className="h-8 w-36 animate-pulse rounded-sm bg-zinc-200" />
+            <div className="h-8 w-24 animate-pulse rounded-sm bg-zinc-200" />
           </div>
         }
       />
 
       <main className="mx-auto max-w-6xl space-y-10 px-4 py-8 sm:px-6">
         <div className="space-y-4">
-          <div className="h-6 w-48 animate-pulse rounded-sm bg-zinc-200" />
-          <div className="grid grid-cols-2 border-y border-zinc-200 py-5 lg:grid-cols-4 lg:divide-x lg:divide-zinc-200">
-            {[0, 1, 2, 3].map((idx) => (
-              <div key={idx} className="space-y-2 px-4 py-2 first:pl-0">
+          <div className="h-7 w-40 animate-pulse rounded-sm bg-zinc-200" />
+          <div className="grid grid-cols-1 border-y border-zinc-200 sm:grid-cols-3 lg:grid-cols-[minmax(0,1.45fr)_repeat(3,minmax(0,1fr))]">
+            <div className="space-y-2 border-b border-zinc-200 py-5 sm:col-span-3 lg:col-span-1 lg:border-b-0 lg:border-r lg:py-6 lg:pr-6">
+              <div className="h-3.5 w-20 animate-pulse rounded-sm bg-zinc-200" />
+              <div className="h-9 w-44 animate-pulse rounded-sm bg-zinc-200" />
+            </div>
+            {[0, 1, 2].map((idx) => (
+              <div
+                key={idx}
+                className="space-y-2 border-b border-zinc-200 py-4 last:border-b-0 sm:border-b-0 sm:border-l sm:border-zinc-200 sm:px-5 sm:first-of-type:border-l-0 lg:px-6 lg:py-6"
+              >
                 <div className="h-3.5 w-20 animate-pulse rounded-sm bg-zinc-200" />
-                <div className="h-7 w-32 animate-pulse rounded-sm bg-zinc-200" />
+                <div className="h-6 w-28 animate-pulse rounded-sm bg-zinc-200" />
               </div>
             ))}
           </div>
@@ -82,7 +93,7 @@ function DashboardSkeleton() {
                     <div className="h-4 w-28 animate-pulse rounded-sm bg-zinc-200" />
                     <div className="h-4 w-24 animate-pulse rounded-sm bg-zinc-200" />
                   </div>
-                  <div className="h-1.5 w-full animate-pulse rounded-full bg-zinc-200" />
+                  <div className="h-2 w-full animate-pulse rounded-xs bg-zinc-200" />
                 </div>
               ))}
             </div>
@@ -270,11 +281,11 @@ async function DashboardContent({
         month={selectedMonth}
         rightSlot={
           <>
-            <div className="flex items-center rounded-md border border-zinc-300 bg-white">
+            <div className="flex max-w-full min-w-0 items-center rounded-sm border border-zinc-300 bg-white">
               <Link
                 href={`/dashboard?month=${prevMonth}`}
                 aria-label={`Previous month (${formatMonthDisplay(prevMonth, 'long')})`}
-                className="inline-flex h-8 w-8 items-center justify-center border-r border-zinc-200 text-zinc-600 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-l-sm border-r border-zinc-200 text-zinc-600 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
               >
                 <svg
                   className="h-3.5 w-3.5"
@@ -294,7 +305,7 @@ async function DashboardContent({
                 key={selectedMonth}
                 method="GET"
                 action="/dashboard"
-                className="flex items-center"
+                className="flex min-w-0 items-center"
               >
                 <label htmlFor="dashboard-month-input" className="sr-only">
                   Select month
@@ -304,11 +315,11 @@ async function DashboardContent({
                   type="month"
                   name="month"
                   defaultValue={selectedMonth}
-                  className="h-8 bg-transparent px-2 text-xs font-medium tabular-nums text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800"
+                  className="h-8 w-[7.75rem] min-w-0 bg-transparent px-2 text-xs font-medium tabular-nums text-zinc-900 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 sm:w-auto"
                 />
                 <button
                   type="submit"
-                  className="h-8 border-l border-zinc-200 px-2.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800"
+                  className="h-8 shrink-0 border-l border-zinc-200 px-2.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
                 >
                   Go
                 </button>
@@ -317,7 +328,7 @@ async function DashboardContent({
               <Link
                 href={`/dashboard?month=${nextMonth}`}
                 aria-label={`Next month (${formatMonthDisplay(nextMonth, 'long')})`}
-                className="inline-flex h-8 w-8 items-center justify-center border-l border-zinc-200 text-zinc-600 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-r-sm border-l border-zinc-200 text-zinc-600 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
               >
                 <svg
                   className="h-3.5 w-3.5"
@@ -347,19 +358,19 @@ async function DashboardContent({
         {queryErrors.length > 0 && (
           <div
             role="alert"
-            className="flex flex-col justify-between gap-3 rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900 sm:flex-row sm:items-center"
+            className="flex flex-col justify-between gap-3 rounded-sm border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900 sm:flex-row sm:items-center"
           >
             <div>
               <p className="font-medium">
                 Some dashboard figures could not be loaded.
               </p>
-              <p className="mt-0.5 text-xs text-rose-800">
+              <p className="mt-0.5 text-xs text-red-800">
                 {queryErrors.join(' · ')}
               </p>
             </div>
             <Link
               href={`/dashboard?month=${selectedMonth}`}
-              className="shrink-0 rounded-md border border-rose-300 bg-white px-3 py-1.5 text-xs font-medium text-rose-900 hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-700"
+              className="shrink-0 rounded-sm border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-900 transition-colors duration-150 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
             >
               Retry
             </Link>
@@ -371,7 +382,7 @@ async function DashboardContent({
           <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
             <h1
               id="overview-heading"
-              className="text-xl font-semibold tracking-tight text-zinc-950"
+              className="text-2xl font-semibold tracking-tight text-zinc-950"
             >
               Overview
             </h1>
@@ -380,63 +391,72 @@ async function DashboardContent({
             </p>
           </div>
 
-          <dl className="grid grid-cols-1 divide-y divide-zinc-200 border-y border-zinc-200 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
-            <div className="py-4 sm:pr-6 lg:py-5">
-              <dt className="text-xs font-medium text-zinc-600">Net worth</dt>
-              <dd
-                className={`mt-1 text-2xl font-semibold tracking-tight tabular-nums ${
-                  netWorthMinor < BigInt(0) ? 'text-rose-700' : 'text-zinc-950'
-                }`}
-              >
-                {formatMoney(netWorthMinor, currencyCode)}
-              </dd>
-              <p className="mt-1 text-xs text-zinc-600 tabular-nums">
-                Across {wallets.length}{' '}
-                {wallets.length === 1 ? 'wallet' : 'wallets'}
-              </p>
-            </div>
+          <dl className="grid grid-cols-1 border-y border-zinc-200 sm:grid-cols-3 lg:grid-cols-[minmax(0,1.45fr)_repeat(3,minmax(0,1fr))]">
+            <StatCard
+              label="Net worth"
+              value={
+                <MoneyDisplay
+                  amountMinor={netWorthMinor}
+                  currencyCode={currencyCode}
+                  tone={netWorthMinor < BigInt(0) ? 'negative' : 'default'}
+                  className="block text-3xl font-semibold leading-[1.15] tracking-tight"
+                />
+              }
+              caption={`Across ${wallets.length} ${
+                wallets.length === 1 ? 'wallet' : 'wallets'
+              }`}
+              className="border-b border-zinc-200 py-5 sm:col-span-3 lg:col-span-1 lg:border-b-0 lg:border-r lg:py-6 lg:pr-6"
+            />
 
-            <div className="py-4 sm:border-l sm:border-zinc-200 sm:pl-6 lg:border-l-0 lg:px-6 lg:py-5">
-              <dt className="text-xs font-medium text-zinc-600">
-                Month income
-              </dt>
-              <dd className="mt-1 text-xl font-semibold tracking-tight tabular-nums text-emerald-900">
-                {monthIncomeMinor > 0 ? '+' : ''}
-                {formatMoney(monthIncomeMinor, currencyCode)}
-              </dd>
-              <p className="mt-1 text-xs text-zinc-600">
-                {selectedMonthLabel} inflows
-              </p>
-            </div>
+            <StatCard
+              label="Month income"
+              value={
+                <MoneyDisplay
+                  amountMinor={monthIncomeMinor}
+                  currencyCode={currencyCode}
+                  signMode="signed"
+                  tone={monthIncomeMinor > 0 ? 'positive' : 'default'}
+                  className="block text-lg font-semibold tracking-tight"
+                />
+              }
+              caption={`${selectedMonthLabel} inflows`}
+              className="border-b border-zinc-200 py-4 sm:border-b-0 sm:pr-5 lg:px-6 lg:py-6"
+            />
 
-            <div className="py-4 sm:border-t sm:border-zinc-200 sm:pr-6 lg:border-t-0 lg:px-6 lg:py-5">
-              <dt className="text-xs font-medium text-zinc-600">
-                Month expenses
-              </dt>
-              <dd className="mt-1 text-xl font-semibold tracking-tight tabular-nums text-zinc-950">
-                {formatMoney(monthExpenseMinor, currencyCode)}
-              </dd>
-              <p className="mt-1 text-xs text-zinc-600">
-                Transfers excluded
-              </p>
-            </div>
+            <StatCard
+              label="Month expenses"
+              value={
+                <MoneyDisplay
+                  amountMinor={monthExpenseMinor}
+                  currencyCode={currencyCode}
+                  tone="default"
+                  className="block text-lg font-semibold tracking-tight"
+                />
+              }
+              caption="Transfers excluded"
+              className="border-b border-zinc-200 py-4 sm:border-b-0 sm:border-l sm:border-zinc-200 sm:px-5 lg:px-6 lg:py-6"
+            />
 
-            <div className="py-4 sm:border-t sm:border-l sm:border-zinc-200 sm:pl-6 lg:border-t-0 lg:border-l-0 lg:pl-6 lg:py-5">
-              <dt className="text-xs font-medium text-zinc-600">
-                Net cashflow
-              </dt>
-              <dd
-                className={`mt-1 text-xl font-semibold tracking-tight tabular-nums ${
-                  monthNetMinor < 0 ? 'text-rose-700' : 'text-emerald-900'
-                }`}
-              >
-                {monthNetMinor > 0 ? '+' : ''}
-                {formatMoney(monthNetMinor, currencyCode)}
-              </dd>
-              <p className="mt-1 text-xs text-zinc-600">
-                Income minus expenses
-              </p>
-            </div>
+            <StatCard
+              label="Net cashflow"
+              value={
+                <MoneyDisplay
+                  amountMinor={monthNetMinor}
+                  currencyCode={currencyCode}
+                  signMode="signed"
+                  tone={
+                    monthNetMinor < 0
+                      ? 'negative'
+                      : monthNetMinor > 0
+                        ? 'positive'
+                        : 'default'
+                  }
+                  className="block text-lg font-semibold tracking-tight"
+                />
+              }
+              caption="Income minus expenses"
+              className="py-4 sm:border-l sm:border-zinc-200 sm:pl-5 lg:py-6 lg:pl-6"
+            />
           </dl>
         </section>
 
@@ -459,7 +479,7 @@ async function DashboardContent({
               </h2>
               <Link
                 href={`/budgets?month=${selectedMonth}`}
-                className="text-xs font-medium text-emerald-900 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800"
+                className="rounded-xs text-xs font-medium text-emerald-900 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
               >
                 Manage budgets
               </Link>
@@ -496,22 +516,18 @@ async function DashboardContent({
             </h2>
             <Link
               href={`/transactions?month=${selectedMonth}`}
-              className="text-xs font-medium text-emerald-900 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800"
+              className="rounded-xs text-xs font-medium text-emerald-900 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
             >
               View all transactions
             </Link>
           </div>
 
           {recentTransactions.length === 0 ? (
-            <div className="border-y border-zinc-200 px-4 py-8 text-center">
-              <p className="text-sm font-medium text-zinc-900">
-                No transactions logged yet
-              </p>
-              <p className="mx-auto mt-1 max-w-md text-xs text-zinc-600">
-                Use Quick Add in the top bar to record an expense, income, or
-                wallet-to-wallet transfer.
-              </p>
-            </div>
+            <EmptyState
+              compact
+              title="No transactions logged yet"
+              description="Use Quick add in the top bar to record an expense, income, or wallet-to-wallet transfer."
+            />
           ) : (
             <div className="border-y border-zinc-200">
               <ul className="divide-y divide-zinc-200">
@@ -525,12 +541,11 @@ async function DashboardContent({
                       ? 'Wallet transfer'
                       : 'Uncategorized';
                   const isIncome = tx.type === 'income';
-                  const signedDisplay = `${isIncome ? '+' : '-'}${formatMoney(tx.amount_minor, currencyCode)}`;
 
                   return (
                     <li
                       key={tx.id}
-                      className="flex items-center justify-between gap-4 py-3 text-sm transition-colors duration-150 hover:bg-zinc-50/70"
+                      className="flex items-center justify-between gap-4 px-2 py-3 text-sm transition-colors duration-150 hover:bg-zinc-50/70"
                     >
                       <div className="flex min-w-0 flex-1 items-baseline gap-3 sm:gap-4">
                         <span className="w-14 shrink-0 text-xs tabular-nums text-zinc-600">
@@ -543,7 +558,7 @@ async function DashboardContent({
                               {categoryName}
                             </span>
                             {isTransfer && (
-                              <span className="shrink-0 rounded-sm border border-zinc-200 bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium text-zinc-700">
+                              <span className="shrink-0 rounded-xs border border-zinc-200 bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium leading-none text-zinc-700">
                                 Transfer
                               </span>
                             )}
@@ -559,17 +574,19 @@ async function DashboardContent({
                         </div>
                       </div>
 
-                      <span
-                        className={`shrink-0 text-right font-semibold tabular-nums ${
+                      <MoneyDisplay
+                        amountMinor={tx.amount_minor}
+                        currencyCode={currencyCode}
+                        signMode={isIncome ? 'inflow' : 'outflow'}
+                        tone={
                           isTransfer
-                            ? 'text-zinc-600'
+                            ? 'muted'
                             : isIncome
-                              ? 'text-emerald-900'
-                              : 'text-zinc-950'
-                        }`}
-                      >
-                        {signedDisplay}
-                      </span>
+                              ? 'positive'
+                              : 'default'
+                        }
+                        className="shrink-0 text-right font-semibold"
+                      />
                     </li>
                   );
                 })}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/src/lib/supabase/client'
@@ -10,6 +10,29 @@ export interface AuthFormProps {
 }
 
 type AuthStatus = 'idle' | 'submitting' | 'error' | 'confirmation'
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+function validateEmail(value: string): string | null {
+  const trimmed = value.trim()
+  if (!trimmed) {
+    return 'Enter your email address.'
+  }
+  if (!EMAIL_PATTERN.test(trimmed)) {
+    return 'Enter a valid email address (for example, you@example.com).'
+  }
+  return null
+}
+
+function validatePassword(value: string, isSignup: boolean): string | null {
+  if (!value) {
+    return 'Enter your password.'
+  }
+  if (isSignup && value.length < 8) {
+    return 'Password must be at least 8 characters.'
+  }
+  return null
+}
 
 function formatAuthError(message: string | undefined, mode: 'login' | 'signup'): string {
   const normalized = (message ?? '').toLowerCase()
@@ -63,15 +86,22 @@ export function AuthForm({ mode }: AuthFormProps) {
   const router = useRouter()
 
   const emailId = useId()
+  const emailErrorId = useId()
   const passwordId = useId()
+  const passwordErrorId = useId()
   const passwordHintId = useId()
   const errorId = useId()
+
+  const emailInputRef = useRef<HTMLInputElement>(null)
+  const passwordInputRef = useRef<HTMLInputElement>(null)
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [status, setStatus] = useState<AuthStatus>('idle')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [emailError, setEmailError] = useState<string | null>(null)
+  const [passwordError, setPasswordError] = useState<string | null>(null)
   const [confirmedEmail, setConfirmedEmail] = useState<string>('')
 
   const isSubmitting = status === 'submitting'
@@ -80,25 +110,25 @@ export function AuthForm({ mode }: AuthFormProps) {
     event.preventDefault()
 
     const trimmedEmail = email.trim()
+    const nextEmailError = validateEmail(email)
+    const nextPasswordError = validatePassword(password, isSignup)
 
-    if (!trimmedEmail) {
-      setStatus('error')
-      setErrorMessage('Enter your email address to continue.')
+    if (nextEmailError || nextPasswordError) {
+      setEmailError(nextEmailError)
+      setPasswordError(nextPasswordError)
+      setErrorMessage(null)
+      setStatus('idle')
+
+      if (nextEmailError) {
+        emailInputRef.current?.focus()
+      } else if (nextPasswordError) {
+        passwordInputRef.current?.focus()
+      }
       return
     }
 
-    if (!password) {
-      setStatus('error')
-      setErrorMessage('Enter your password to continue.')
-      return
-    }
-
-    if (isSignup && password.length < 8) {
-      setStatus('error')
-      setErrorMessage('Password must be at least 8 characters. Enter a longer password and try again.')
-      return
-    }
-
+    setEmailError(null)
+    setPasswordError(null)
     setStatus('submitting')
     setErrorMessage(null)
 
@@ -160,7 +190,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         className="border-t border-zinc-200 pt-6"
       >
         <div className="flex items-start gap-3">
-          <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-emerald-200 bg-emerald-50 text-emerald-900">
+          <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm border border-emerald-200 bg-emerald-50 text-emerald-900">
             <svg
               className="h-4 w-4"
               viewBox="0 0 24 24"
@@ -189,7 +219,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         <div className="mt-6 flex flex-col gap-3 border-t border-zinc-200 pt-6 sm:flex-row sm:items-center sm:justify-between">
           <Link
             href="/login"
-            className="inline-flex h-11 items-center justify-center rounded-md bg-emerald-900 px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+            className="inline-flex h-11 items-center justify-center rounded-sm bg-emerald-900 px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
           >
             Go to sign in
           </Link>
@@ -198,9 +228,11 @@ export function AuthForm({ mode }: AuthFormProps) {
             onClick={() => {
               setStatus('idle')
               setErrorMessage(null)
+              setEmailError(null)
+              setPasswordError(null)
               setConfirmedEmail('')
             }}
-            className="inline-flex h-11 items-center justify-center rounded-md border border-zinc-200 bg-white px-4 text-sm font-medium text-zinc-950 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+            className="inline-flex h-11 items-center justify-center rounded-sm border border-zinc-300 bg-white px-4 text-sm font-medium text-zinc-950 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
           >
             Use a different email
           </button>
@@ -209,17 +241,31 @@ export function AuthForm({ mode }: AuthFormProps) {
     )
   }
 
+  const hasFormError = status === 'error' && Boolean(errorMessage)
+  const emailDescribedBy =
+    [emailError ? emailErrorId : null, hasFormError ? errorId : null]
+      .filter(Boolean)
+      .join(' ') || undefined
+  const passwordDescribedBy =
+    [
+      passwordError ? passwordErrorId : isSignup ? passwordHintId : null,
+      hasFormError ? errorId : null,
+    ]
+      .filter(Boolean)
+      .join(' ') || undefined
+
   return (
     <form
       onSubmit={handleSubmit}
+      noValidate
       className="space-y-5"
       aria-busy={isSubmitting}
     >
-      {status === 'error' && errorMessage ? (
+      {hasFormError ? (
         <div
           id={errorId}
           role="alert"
-          className="flex items-start gap-2.5 rounded-md border border-red-200 bg-red-50 px-3.5 py-3 text-sm leading-5 text-red-900"
+          className="flex items-start gap-2.5 rounded-sm border border-red-200 bg-red-50 px-3.5 py-3 text-sm leading-5 text-red-900"
         >
           <svg
             className="mt-0.5 h-4 w-4 shrink-0 text-red-700"
@@ -247,6 +293,7 @@ export function AuthForm({ mode }: AuthFormProps) {
           Email address
         </label>
         <input
+          ref={emailInputRef}
           id={emailId}
           name="email"
           type="email"
@@ -259,38 +306,85 @@ export function AuthForm({ mode }: AuthFormProps) {
           value={email}
           onChange={(event) => {
             setEmail(event.target.value)
+            if (emailError) {
+              setEmailError(null)
+            }
             if (status === 'error') {
               setStatus('idle')
               setErrorMessage(null)
             }
           }}
           placeholder="you@example.com"
-          aria-invalid={status === 'error' ? true : undefined}
-          aria-describedby={status === 'error' && errorMessage ? errorId : undefined}
-          className="block h-11 w-full rounded-md border border-zinc-200 bg-white px-3 text-base text-zinc-950 placeholder:text-zinc-500 transition-colors duration-150 hover:border-zinc-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm"
+          aria-invalid={emailError ? true : undefined}
+          aria-describedby={emailDescribedBy}
+          className={`block h-11 w-full rounded-sm border bg-white px-3 text-base text-zinc-950 caret-emerald-900 placeholder:text-zinc-500 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm ${
+            emailError
+              ? 'border-red-600 hover:border-red-700'
+              : 'border-zinc-300 hover:border-zinc-400'
+          }`}
         />
+        {emailError ? (
+          <p
+            id={emailErrorId}
+            className="text-xs font-medium leading-5 text-red-700"
+          >
+            {emailError}
+          </p>
+        ) : null}
       </div>
 
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <label
-            htmlFor={passwordId}
-            className="block text-sm font-medium text-zinc-950"
-          >
-            Password
-          </label>
+        <label
+          htmlFor={passwordId}
+          className="block text-sm font-medium text-zinc-950"
+        >
+          Password
+        </label>
+
+        <div className="relative">
+          <input
+            ref={passwordInputRef}
+            id={passwordId}
+            name="password"
+            type={showPassword ? 'text' : 'password'}
+            autoComplete={isSignup ? 'new-password' : 'current-password'}
+            required
+            minLength={isSignup ? 8 : undefined}
+            disabled={isSubmitting}
+            value={password}
+            onChange={(event) => {
+              setPassword(event.target.value)
+              if (passwordError) {
+                setPasswordError(null)
+              }
+              if (status === 'error') {
+                setStatus('idle')
+                setErrorMessage(null)
+              }
+            }}
+            placeholder={isSignup ? 'Minimum 8 characters' : 'Enter your password'}
+            aria-invalid={passwordError ? true : undefined}
+            aria-describedby={passwordDescribedBy}
+            className={`block h-11 w-full rounded-sm border bg-white pl-3 pr-24 text-base text-zinc-950 caret-emerald-900 placeholder:text-zinc-500 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm ${
+              passwordError
+                ? 'border-red-600 hover:border-red-700'
+                : 'border-zinc-300 hover:border-zinc-400'
+            }`}
+          />
+
           <button
             type="button"
             disabled={isSubmitting}
             onClick={() => setShowPassword((prev) => !prev)}
             aria-pressed={showPassword}
             aria-controls={passwordId}
-            className="inline-flex items-center gap-1 rounded-sm text-xs font-medium text-zinc-600 transition-colors duration-150 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            className="absolute inset-y-1 right-1 inline-flex min-w-16 items-center justify-center gap-1.5 rounded-sm px-2.5 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {showPassword ? (
               <>
                 <svg
-                  className="h-3.5 w-3.5"
+                  className="h-3.5 w-3.5 shrink-0"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -309,7 +403,7 @@ export function AuthForm({ mode }: AuthFormProps) {
             ) : (
               <>
                 <svg
-                  className="h-3.5 w-3.5"
+                  className="h-3.5 w-3.5 shrink-0"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -327,36 +421,14 @@ export function AuthForm({ mode }: AuthFormProps) {
           </button>
         </div>
 
-        <input
-          id={passwordId}
-          name="password"
-          type={showPassword ? 'text' : 'password'}
-          autoComplete={isSignup ? 'new-password' : 'current-password'}
-          required
-          minLength={isSignup ? 8 : undefined}
-          disabled={isSubmitting}
-          value={password}
-          onChange={(event) => {
-            setPassword(event.target.value)
-            if (status === 'error') {
-              setStatus('idle')
-              setErrorMessage(null)
-            }
-          }}
-          placeholder={isSignup ? 'Minimum 8 characters' : 'Enter your password'}
-          aria-invalid={status === 'error' ? true : undefined}
-          aria-describedby={
-            [
-              isSignup ? passwordHintId : null,
-              status === 'error' && errorMessage ? errorId : null,
-            ]
-              .filter(Boolean)
-              .join(' ') || undefined
-          }
-          className="block h-11 w-full rounded-md border border-zinc-200 bg-white px-3 text-base text-zinc-950 placeholder:text-zinc-500 transition-colors duration-150 hover:border-zinc-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm"
-        />
-
-        {isSignup ? (
+        {passwordError ? (
+          <p
+            id={passwordErrorId}
+            className="text-xs font-medium leading-5 text-red-700"
+          >
+            {passwordError}
+          </p>
+        ) : isSignup ? (
           <p id={passwordHintId} className="text-xs leading-5 text-zinc-600">
             Use at least 8 characters.
           </p>
@@ -366,7 +438,7 @@ export function AuthForm({ mode }: AuthFormProps) {
       <button
         type="submit"
         disabled={isSubmitting}
-        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-md bg-emerald-900 px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-emerald-900/70"
+        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm bg-emerald-900 px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-emerald-900/70"
       >
         {isSubmitting ? (
           <>

@@ -82,10 +82,12 @@ export function QuickAddModal({
   categories,
   currencyCode = 'PHP',
   defaultTab = 'expense',
-  triggerLabel = 'Add transaction',
+  triggerLabel = 'Quick add',
 }: QuickAddModalProps): React.JSX.Element {
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const triggerButtonRef = useRef<HTMLButtonElement>(null);
+  const shouldRestoreFocusRef = useRef(true);
   const amountInputRef = useRef<HTMLInputElement>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const idPrefix = useId();
@@ -153,7 +155,23 @@ export function QuickAddModal({
     setFieldErrors({});
   }
 
+  function clearFieldError(...fields: string[]) {
+    setFormError(null);
+    setFieldErrors((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const field of fields) {
+        if (field in next) {
+          delete next[field];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }
+
   function openModal() {
+    shouldRestoreFocusRef.current = true;
     resetFormForTab(defaultTab);
     setAmountInput('');
     setNote('');
@@ -165,17 +183,24 @@ export function QuickAddModal({
     });
   }
 
-  function closeModal() {
+  function closeModal(restoreFocus = true) {
     if (isPending) {
       return;
     }
+    shouldRestoreFocusRef.current = restoreFocus;
     const dialog = dialogRef.current;
     if (dialog?.open) {
       dialog.close();
+      return;
     }
     setIsOpen(false);
     setFormError(null);
     setFieldErrors({});
+    if (restoreFocus) {
+      requestAnimationFrame(() => {
+        triggerButtonRef.current?.focus();
+      });
+    }
   }
 
   function handleTabChange(nextTab: ModalTab) {
@@ -189,18 +214,29 @@ export function QuickAddModal({
     event: React.KeyboardEvent<HTMLButtonElement>,
     index: number
   ) {
-    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (index + 1) % TABS.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (index - 1 + TABS.length) % TABS.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = TABS.length - 1;
+    }
+
+    if (nextIndex === null) {
       return;
     }
+
     event.preventDefault();
-    const direction = event.key === 'ArrowRight' ? 1 : -1;
-    const nextIndex = (index + direction + TABS.length) % TABS.length;
     handleTabChange(TABS[nextIndex].id);
     tabRefs.current[nextIndex]?.focus();
   }
 
   function handleFromWalletChange(nextFromId: string) {
     setFromAccountId(nextFromId);
+    clearFieldError('from_account_id', 'to_account_id');
     if (nextFromId === toAccountId) {
       const alternative = wallets.find((w) => w.id !== nextFromId);
       if (alternative) {
@@ -211,6 +247,7 @@ export function QuickAddModal({
 
   function handleToWalletChange(nextToId: string) {
     setToAccountId(nextToId);
+    clearFieldError('to_account_id', 'from_account_id');
     if (nextToId === fromAccountId) {
       const alternative = wallets.find((w) => w.id !== nextToId);
       if (alternative) {
@@ -232,10 +269,13 @@ export function QuickAddModal({
     try {
       amountMinor = parseMoneyToMinor(amountInput);
     } catch (error) {
-      const message =
+      const baseMessage =
         error instanceof Error
           ? error.message
-          : 'Enter a valid amount greater than zero.';
+          : 'Enter a valid amount greater than zero';
+      const message = baseMessage.includes('e.g.')
+        ? baseMessage
+        : `${baseMessage} (e.g. 150.50 or 1,500.00).`;
       setFieldErrors({ amount_minor: [message] });
       setFormError('Fix the highlighted fields before saving.');
       amountInputRef.current?.focus();
@@ -336,6 +376,7 @@ export function QuickAddModal({
   const fromWalletError = fieldErrors.from_account_id?.[0];
   const toWalletError = fieldErrors.to_account_id?.[0];
   const categoryError = fieldErrors.category_id?.[0];
+  const occurredAtError = fieldErrors.occurred_at?.[0];
   const noteError = fieldErrors.note?.[0];
 
   const submitLabel = isPending
@@ -349,6 +390,7 @@ export function QuickAddModal({
   return (
     <>
       <button
+        ref={triggerButtonRef}
         type="button"
         onClick={openModal}
         className="inline-flex items-center justify-center gap-1.5 rounded-sm bg-emerald-900 px-3.5 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 active:bg-emerald-950"
@@ -372,14 +414,26 @@ export function QuickAddModal({
       <dialog
         ref={dialogRef}
         aria-labelledby={titleId}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && isPending) {
+            event.preventDefault();
+          }
+        }}
         onCancel={(event) => {
           if (isPending) {
             event.preventDefault();
-            return;
           }
+        }}
+        onClose={() => {
           setIsOpen(false);
           setFormError(null);
           setFieldErrors({});
+          if (shouldRestoreFocusRef.current) {
+            requestAnimationFrame(() => {
+              triggerButtonRef.current?.focus();
+            });
+          }
+          shouldRestoreFocusRef.current = true;
         }}
         onClick={(event) => {
           if (event.target === dialogRef.current && !isPending) {
@@ -394,7 +448,7 @@ export function QuickAddModal({
           </h2>
           <button
             type="button"
-            onClick={closeModal}
+            onClick={() => closeModal()}
             disabled={isPending}
             aria-label="Close dialog"
             className="inline-flex h-8 w-8 items-center justify-center rounded-sm text-zinc-600 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
@@ -436,7 +490,7 @@ export function QuickAddModal({
                   disabled={isPending}
                   onClick={() => handleTabChange(tab.id)}
                   onKeyDown={(event) => handleTabKeyDown(event, index)}
-                  className={`rounded-xs px-3 py-1.5 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-1 disabled:opacity-50 ${
+                  className={`rounded-xs px-3 py-1.5 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 ${
                     selected
                       ? 'bg-white text-zinc-950 ring-1 ring-zinc-200'
                       : 'text-zinc-600 hover:text-zinc-950'
@@ -470,14 +524,14 @@ export function QuickAddModal({
             <div className="flex items-center justify-end gap-2 border-t border-zinc-200 pt-4">
               <button
                 type="button"
-                onClick={closeModal}
+                onClick={() => closeModal()}
                 className="rounded-sm border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-800 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
               >
                 Cancel
               </button>
               <Link
                 href="/dashboard"
-                onClick={closeModal}
+                onClick={() => closeModal(false)}
                 className="rounded-sm bg-emerald-900 px-3.5 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
               >
                 Go to Wallets
@@ -532,21 +586,34 @@ export function QuickAddModal({
                   autoComplete="off"
                   required
                   disabled={isPending}
-                  placeholder="0.00"
+                  placeholder="150.50"
                   value={amountInput}
-                  onChange={(event) => setAmountInput(event.target.value)}
+                  onChange={(event) => {
+                    setAmountInput(event.target.value);
+                    clearFieldError('amount_minor');
+                  }}
                   aria-invalid={Boolean(amountError)}
-                  aria-describedby={amountError ? `${amountId}-error` : undefined}
-                  className={`w-full rounded-sm border bg-white py-2 pr-3 pl-8 text-right text-base font-medium tabular-nums text-zinc-950 placeholder:text-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-1 disabled:bg-zinc-50 disabled:text-zinc-500 ${
+                  aria-describedby={
+                    amountError ? `${amountId}-error` : `${amountId}-hint`
+                  }
+                  className={`w-full rounded-sm border bg-white py-2 pr-3 pl-8 text-right text-base font-medium tabular-nums text-zinc-950 placeholder:text-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 disabled:text-zinc-500 ${
                     amountError ? 'border-red-600' : 'border-zinc-300'
                   }`}
                 />
               </div>
               {amountError ? (
-                <p id={`${amountId}-error`} className="mt-1 text-xs text-red-700">
+                <p
+                  id={`${amountId}-error`}
+                  role="alert"
+                  className="mt-1 text-xs text-red-700"
+                >
                   {amountError}
                 </p>
-              ) : null}
+              ) : (
+                <p id={`${amountId}-hint`} className="mt-1 text-xs text-zinc-600">
+                  Enter {currencyCode} decimal amount (e.g. 150.50 or 1,500.00).
+                </p>
+              )}
             </div>
 
             {activeTab === 'transfer' ? (
@@ -566,7 +633,7 @@ export function QuickAddModal({
                     value={fromAccountId}
                     onChange={(event) => handleFromWalletChange(event.target.value)}
                     aria-invalid={Boolean(fromWalletError)}
-                    className={`w-full rounded-sm border bg-white px-3 py-2 text-sm text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-1 disabled:bg-zinc-50 ${
+                    className={`w-full rounded-sm border bg-white px-3 py-2 text-sm text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 ${
                       fromWalletError ? 'border-red-600' : 'border-zinc-300'
                     }`}
                   >
@@ -578,7 +645,9 @@ export function QuickAddModal({
                     ))}
                   </select>
                   {fromWalletError ? (
-                    <p className="mt-1 text-xs text-red-700">{fromWalletError}</p>
+                    <p role="alert" className="mt-1 text-xs text-red-700">
+                      {fromWalletError}
+                    </p>
                   ) : null}
                 </div>
 
@@ -597,7 +666,7 @@ export function QuickAddModal({
                     value={toAccountId}
                     onChange={(event) => handleToWalletChange(event.target.value)}
                     aria-invalid={Boolean(toWalletError)}
-                    className={`w-full rounded-sm border bg-white px-3 py-2 text-sm text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-1 disabled:bg-zinc-50 ${
+                    className={`w-full rounded-sm border bg-white px-3 py-2 text-sm text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 ${
                       toWalletError ? 'border-red-600' : 'border-zinc-300'
                     }`}
                   >
@@ -609,7 +678,9 @@ export function QuickAddModal({
                     ))}
                   </select>
                   {toWalletError ? (
-                    <p className="mt-1 text-xs text-red-700">{toWalletError}</p>
+                    <p role="alert" className="mt-1 text-xs text-red-700">
+                      {toWalletError}
+                    </p>
                   ) : null}
                 </div>
 
@@ -633,9 +704,12 @@ export function QuickAddModal({
                     required
                     disabled={isPending}
                     value={accountId}
-                    onChange={(event) => setAccountId(event.target.value)}
+                    onChange={(event) => {
+                      setAccountId(event.target.value);
+                      clearFieldError('account_id');
+                    }}
                     aria-invalid={Boolean(accountError)}
-                    className={`w-full rounded-sm border bg-white px-3 py-2 text-sm text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-1 disabled:bg-zinc-50 ${
+                    className={`w-full rounded-sm border bg-white px-3 py-2 text-sm text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 ${
                       accountError ? 'border-red-600' : 'border-zinc-300'
                     }`}
                   >
@@ -646,7 +720,9 @@ export function QuickAddModal({
                     ))}
                   </select>
                   {accountError ? (
-                    <p className="mt-1 text-xs text-red-700">{accountError}</p>
+                    <p role="alert" className="mt-1 text-xs text-red-700">
+                      {accountError}
+                    </p>
                   ) : null}
                 </div>
 
@@ -662,9 +738,12 @@ export function QuickAddModal({
                     name="category_id"
                     disabled={isPending}
                     value={categoryId}
-                    onChange={(event) => setCategoryId(event.target.value)}
+                    onChange={(event) => {
+                      setCategoryId(event.target.value);
+                      clearFieldError('category_id');
+                    }}
                     aria-invalid={Boolean(categoryError)}
-                    className={`w-full rounded-sm border bg-white px-3 py-2 text-sm text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-1 disabled:bg-zinc-50 ${
+                    className={`w-full rounded-sm border bg-white px-3 py-2 text-sm text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 ${
                       categoryError ? 'border-red-600' : 'border-zinc-300'
                     }`}
                   >
@@ -676,7 +755,9 @@ export function QuickAddModal({
                     ))}
                   </select>
                   {categoryError ? (
-                    <p className="mt-1 text-xs text-red-700">{categoryError}</p>
+                    <p role="alert" className="mt-1 text-xs text-red-700">
+                      {categoryError}
+                    </p>
                   ) : null}
                 </div>
               </div>
@@ -696,9 +777,20 @@ export function QuickAddModal({
                   type="datetime-local"
                   disabled={isPending}
                   value={occurredAt}
-                  onChange={(event) => setOccurredAt(event.target.value)}
-                  className="w-full rounded-sm border border-zinc-300 bg-white px-3 py-2 text-sm tabular-nums text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-1 disabled:bg-zinc-50"
+                  onChange={(event) => {
+                    setOccurredAt(event.target.value);
+                    clearFieldError('occurred_at');
+                  }}
+                  aria-invalid={Boolean(occurredAtError)}
+                  className={`w-full rounded-sm border bg-white px-3 py-2 text-sm tabular-nums text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 ${
+                    occurredAtError ? 'border-red-600' : 'border-zinc-300'
+                  }`}
                 />
+                {occurredAtError ? (
+                  <p role="alert" className="mt-1 text-xs text-red-700">
+                    {occurredAtError}
+                  </p>
+                ) : null}
               </div>
 
               <div>
@@ -716,14 +808,19 @@ export function QuickAddModal({
                   disabled={isPending}
                   placeholder="Merchant or memo"
                   value={note}
-                  onChange={(event) => setNote(event.target.value)}
+                  onChange={(event) => {
+                    setNote(event.target.value);
+                    clearFieldError('note');
+                  }}
                   aria-invalid={Boolean(noteError)}
-                  className={`w-full rounded-sm border bg-white px-3 py-2 text-sm text-zinc-950 placeholder:text-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-1 disabled:bg-zinc-50 ${
+                  className={`w-full rounded-sm border bg-white px-3 py-2 text-sm text-zinc-950 placeholder:text-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 ${
                     noteError ? 'border-red-600' : 'border-zinc-300'
                   }`}
                 />
                 {noteError ? (
-                  <p className="mt-1 text-xs text-red-700">{noteError}</p>
+                  <p role="alert" className="mt-1 text-xs text-red-700">
+                    {noteError}
+                  </p>
                 ) : null}
               </div>
             </div>
@@ -731,7 +828,7 @@ export function QuickAddModal({
             <div className="flex items-center justify-end gap-2 border-t border-zinc-200 pt-4">
               <button
                 type="button"
-                onClick={closeModal}
+                onClick={() => closeModal()}
                 disabled={isPending}
                 className="rounded-sm border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-800 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
               >

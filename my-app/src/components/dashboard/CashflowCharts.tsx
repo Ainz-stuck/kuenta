@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { EmptyState, MoneyDisplay } from '@/src/components/ui/FinanceChrome';
 import { formatMoney } from '@/src/lib/money';
 
 export interface CategorySpendPoint {
@@ -30,7 +31,7 @@ const FALLBACK_COLORS = [
   '#0f766e',
   '#334155',
   '#b45309',
-  '#be123c',
+  '#b91c1c',
   '#1d4ed8',
   '#52525b',
 ];
@@ -47,6 +48,46 @@ function resolveSegmentColor(rawColor: string, index: number): string {
     return trimmed;
   }
   return FALLBACK_COLORS[index % FALLBACK_COLORS.length];
+}
+
+function getCurrencySymbol(currencyCode: string): string {
+  try {
+    const parts = new Intl.NumberFormat('en-PH', {
+      style: 'currency',
+      currency: currencyCode,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    }).formatToParts(0);
+    return (
+      parts.find((part) => part.type === 'currency')?.value ??
+      `${currencyCode} `
+    );
+  } catch {
+    return `${currencyCode} `;
+  }
+}
+
+function trimCompactDecimals(value: number): string {
+  return Number(value.toFixed(2)).toString();
+}
+
+function formatCompactMoney(amountMinor: number, currencyCode: string): string {
+  const symbol = getCurrencySymbol(currencyCode);
+  const major = amountMinor / 100;
+  const sign = major < 0 ? '-' : '';
+  const abs = Math.abs(major);
+
+  if (abs === 0) return `${symbol}0`;
+  if (abs >= 1_000_000_000) {
+    return `${sign}${symbol}${trimCompactDecimals(abs / 1_000_000_000)}B`;
+  }
+  if (abs >= 1_000_000) {
+    return `${sign}${symbol}${trimCompactDecimals(abs / 1_000_000)}M`;
+  }
+  if (abs >= 1_000) {
+    return `${sign}${symbol}${trimCompactDecimals(abs / 1_000)}k`;
+  }
+  return `${sign}${symbol}${Math.round(abs).toLocaleString('en-PH')}`;
 }
 
 function niceScaleMax(maxMinor: number): number {
@@ -113,7 +154,7 @@ export function CashflowCharts({
     0
   );
 
-  const radius = 64;
+  const radius = 68;
   const circumference = 2 * Math.PI * radius;
 
   const donutSegments = consolidatedCategories.reduce<
@@ -169,10 +210,10 @@ export function CashflowCharts({
     ? activeMonthPoint.incomeMinor - activeMonthPoint.expenseMinor
     : 0;
 
-  // SVG bar geometry
+  // SVG bar geometry (compact axis labels prevent clipping for large PHP values)
   const svgWidth = 540;
   const svgHeight = 204;
-  const padLeft = 96;
+  const padLeft = 62;
   const padRight = 14;
   const padTop = 16;
   const padBottom = 28;
@@ -180,8 +221,13 @@ export function CashflowCharts({
   const plotHeight = svgHeight - padTop - padBottom;
   const groupCount = Math.max(monthlySeries.length, 1);
   const groupWidth = plotWidth / groupCount;
-  const barWidth = Math.min(20, Math.max(10, Math.floor((groupWidth - 18) / 2)));
+  const barWidth = Math.min(22, Math.max(10, Math.floor((groupWidth - 18) / 2)));
   const barGap = 4;
+
+  const centerAmountMinor = activeCategory
+    ? activeCategory.amountMinor
+    : totalCategoryExpenseMinor;
+  const useCompactCenterAmount = Math.abs(centerAmountMinor) >= 100_000_000;
 
   return (
     <section
@@ -203,15 +249,11 @@ export function CashflowCharts({
         </div>
 
         {donutSegments.length === 0 ? (
-          <div className="border-y border-zinc-200 px-4 py-10 text-center">
-            <p className="text-sm font-medium text-zinc-900">
-              No expenses for {selectedMonthLabel}
-            </p>
-            <p className="mx-auto mt-1 max-w-sm text-xs text-zinc-600">
-              Log an expense with Quick Add to see how spending splits across
-              categories. Wallet-to-wallet transfers are excluded.
-            </p>
-          </div>
+          <EmptyState
+            compact
+            title={`No expenses for ${selectedMonthLabel}`}
+            description="Log an expense with Quick add to see how spending splits across categories. Wallet-to-wallet transfers are excluded."
+          />
         ) : (
           <div className="border-y border-zinc-200 py-5">
             <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-start">
@@ -233,13 +275,13 @@ export function CashflowCharts({
                     r={radius}
                     fill="none"
                     stroke="#f4f4f5"
-                    strokeWidth="18"
+                    strokeWidth="16"
                   />
                   <g transform="rotate(-90 90 90)">
                     {donutSegments.map((seg) => {
+                      const isActive = activeCategoryKey === seg.key;
                       const isDimmed =
-                        activeCategoryKey !== null &&
-                        activeCategoryKey !== seg.key;
+                        activeCategoryKey !== null && !isActive;
                       return (
                         <circle
                           key={seg.key}
@@ -248,37 +290,62 @@ export function CashflowCharts({
                           r={radius}
                           fill="none"
                           stroke={seg.color}
-                          strokeWidth="18"
+                          strokeWidth={isActive ? 19 : 16}
                           strokeDasharray={`${Math.max(seg.dashLength - 1, 0)} ${circumference}`}
                           strokeDashoffset={seg.dashOffset}
-                          className={`cursor-pointer transition-opacity duration-150 motion-reduce:transition-none ${
+                          className={`cursor-pointer transition-[opacity,stroke-width] duration-150 motion-reduce:transition-none ${
                             isDimmed ? 'opacity-30' : 'opacity-100'
                           }`}
                           onMouseEnter={() => setActiveCategoryKey(seg.key)}
                           onMouseLeave={() => setActiveCategoryKey(null)}
-                        />
+                          onClick={() =>
+                            setActiveCategoryKey((prev) =>
+                              prev === seg.key ? null : seg.key
+                            )
+                          }
+                        >
+                          <title>
+                            {seg.categoryName}:{' '}
+                            {formatMoney(seg.amountMinor, currencyCode)} (
+                            {seg.percent.toFixed(1)}%)
+                          </title>
+                        </circle>
                       );
                     })}
                   </g>
                 </svg>
 
-                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-5 text-center">
-                  <span className="max-w-full truncate text-[11px] font-medium text-zinc-600">
-                    {activeCategory ? activeCategory.categoryName : 'Total spent'}
-                  </span>
-                  <span className="mt-0.5 max-w-full truncate text-xs font-semibold tabular-nums text-zinc-950">
-                    {formatMoney(
-                      activeCategory
-                        ? activeCategory.amountMinor
-                        : totalCategoryExpenseMinor,
-                      currencyCode
-                    )}
-                  </span>
-                  {activeCategory && (
-                    <span className="mt-0.5 text-[11px] tabular-nums text-zinc-600">
-                      {activeCategory.percent.toFixed(1)}%
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                  <div className="flex w-[104px] flex-col items-center text-center">
+                    <span className="w-full truncate text-[11px] font-medium leading-tight text-zinc-600">
+                      {activeCategory
+                        ? activeCategory.categoryName
+                        : 'Total spent'}
                     </span>
-                  )}
+                    {useCompactCenterAmount ? (
+                      <span
+                        title={formatMoney(centerAmountMinor, currencyCode)}
+                        className="mt-0.5 w-full truncate text-xs font-semibold tabular-nums leading-tight text-zinc-950"
+                      >
+                        {formatCompactMoney(centerAmountMinor, currencyCode)}
+                      </span>
+                    ) : (
+                      <MoneyDisplay
+                        amountMinor={centerAmountMinor}
+                        currencyCode={currencyCode}
+                        className="mt-0.5 w-full truncate text-xs font-semibold leading-tight"
+                      />
+                    )}
+                    <span className="mt-0.5 text-[11px] tabular-nums leading-tight text-zinc-600">
+                      {activeCategory
+                        ? `${activeCategory.percent.toFixed(1)}%`
+                        : `${donutSegments.length} ${
+                            donutSegments.length === 1
+                              ? 'category'
+                              : 'categories'
+                          }`}
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -289,15 +356,21 @@ export function CashflowCharts({
                     <li key={seg.key}>
                       <button
                         type="button"
+                        aria-pressed={isActive}
+                        onClick={() =>
+                          setActiveCategoryKey((prev) =>
+                            prev === seg.key ? null : seg.key
+                          )
+                        }
                         onMouseEnter={() => setActiveCategoryKey(seg.key)}
                         onMouseLeave={() => setActiveCategoryKey(null)}
                         onFocus={() => setActiveCategoryKey(seg.key)}
                         onBlur={() => setActiveCategoryKey(null)}
-                        className={`flex w-full items-center justify-between gap-2 py-2 text-left text-xs transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 ${
-                          isActive ? 'bg-zinc-50' : 'hover:bg-zinc-50/70'
+                        className={`flex w-full items-center justify-between gap-2 rounded-sm px-1.5 py-2 text-left text-xs transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 ${
+                          isActive ? 'bg-zinc-100/80' : 'hover:bg-zinc-50/70'
                         }`}
                       >
-                        <span className="flex min-w-0 items-center gap-2">
+                        <span className="flex min-w-0 flex-1 items-center gap-2">
                           <span
                             className="h-2.5 w-2.5 shrink-0 rounded-xs"
                             style={{ backgroundColor: seg.color }}
@@ -307,13 +380,15 @@ export function CashflowCharts({
                             {seg.categoryName}
                           </span>
                         </span>
-                        <span className="flex shrink-0 items-baseline gap-3">
-                          <span className="w-11 text-right tabular-nums text-zinc-600">
+                        <span className="flex shrink-0 items-baseline gap-2.5 sm:gap-3">
+                          <span className="w-10 text-right tabular-nums text-zinc-600">
                             {seg.percent.toFixed(1)}%
                           </span>
-                          <span className="min-w-20 text-right font-semibold tabular-nums text-zinc-950">
-                            {formatMoney(seg.amountMinor, currencyCode)}
-                          </span>
+                          <MoneyDisplay
+                            amountMinor={seg.amountMinor}
+                            currencyCode={currencyCode}
+                            className="min-w-[5.25rem] text-right font-semibold"
+                          />
                         </span>
                       </button>
                     </li>
@@ -351,20 +426,16 @@ export function CashflowCharts({
         </div>
 
         {!hasAnyMonthlyData ? (
-          <div className="border-y border-zinc-200 px-4 py-10 text-center">
-            <p className="text-sm font-medium text-zinc-900">
-              No cashflow history yet
-            </p>
-            <p className="mx-auto mt-1 max-w-md text-xs text-zinc-600">
-              Record income or expenses to compare monthly inflows against
-              spending over the 6-month window. Transfers are excluded.
-            </p>
-          </div>
+          <EmptyState
+            compact
+            title="No cashflow history yet"
+            description="Record income or expenses with Quick add to compare monthly inflows against spending over the 6-month window. Transfers are excluded."
+          />
         ) : (
           <div className="border-y border-zinc-200 py-4">
             <svg
               viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-              className="h-auto w-full overflow-visible"
+              className="h-auto w-full"
               role="img"
               aria-label={`Monthly income versus expense for the 6 months ending ${selectedMonthLabel}. ${monthlySeries
                 .map(
@@ -373,7 +444,7 @@ export function CashflowCharts({
                 )
                 .join('; ')}.`}
             >
-              {/* Horizontal hairline gridlines & formatted Y ticks */}
+              {/* Horizontal hairline gridlines & compact formatted Y ticks */}
               {yTicks.map((tickMinor) => {
                 const ratio =
                   scaleMaxMinor > 0 ? tickMinor / scaleMaxMinor : 0;
@@ -392,10 +463,10 @@ export function CashflowCharts({
                       x={padLeft - 8}
                       y={y + 3.5}
                       textAnchor="end"
-                      className="fill-zinc-600 text-[10px]"
+                      className="fill-zinc-600 text-[11px]"
                       style={{ fontVariantNumeric: 'tabular-nums' }}
                     >
-                      {formatMoney(tickMinor, currencyCode)}
+                      {formatCompactMoney(tickMinor, currencyCode)}
                     </text>
                   </g>
                 );
@@ -431,6 +502,8 @@ export function CashflowCharts({
                       width={Math.max(groupWidth - 6, 0)}
                       height={plotHeight}
                       fill={isFocused ? '#f4f4f5' : 'transparent'}
+                      stroke={isFocused ? '#e4e4e7' : 'none'}
+                      strokeWidth="1"
                       rx="2"
                     />
 
@@ -471,7 +544,7 @@ export function CashflowCharts({
                       y={svgHeight - 8}
                       textAnchor="middle"
                       className={`text-[11px] ${
-                        isSelected
+                        isFocused || isSelected
                           ? 'fill-emerald-900 font-semibold'
                           : 'fill-zinc-600'
                       }`}
@@ -501,7 +574,7 @@ export function CashflowCharts({
                           onClick={() => setFocusedMonth(point.month)}
                           onFocus={() => setFocusedMonth(point.month)}
                           aria-pressed={isActive}
-                          className={`rounded-sm px-2 py-0.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 ${
+                          className={`rounded-sm px-2 py-1 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 ${
                             isActive
                               ? 'bg-emerald-900 text-white'
                               : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950'
@@ -516,30 +589,42 @@ export function CashflowCharts({
                   <dl className="flex flex-wrap items-center gap-x-5 gap-y-1 tabular-nums">
                     <div className="flex items-baseline gap-1.5">
                       <dt className="text-zinc-600">Income</dt>
-                      <dd className="font-semibold text-emerald-900">
-                        {formatMoney(activeMonthPoint.incomeMinor, currencyCode)}
+                      <dd>
+                        <MoneyDisplay
+                          amountMinor={activeMonthPoint.incomeMinor}
+                          currencyCode={currencyCode}
+                          tone="positive"
+                          className="font-semibold"
+                        />
                       </dd>
                     </div>
                     <div className="flex items-baseline gap-1.5">
                       <dt className="text-zinc-600">Expense</dt>
-                      <dd className="font-semibold text-zinc-950">
-                        {formatMoney(
-                          activeMonthPoint.expenseMinor,
-                          currencyCode
-                        )}
+                      <dd>
+                        <MoneyDisplay
+                          amountMinor={activeMonthPoint.expenseMinor}
+                          currencyCode={currencyCode}
+                          tone="default"
+                          className="font-semibold"
+                        />
                       </dd>
                     </div>
                     <div className="flex items-baseline gap-1.5">
                       <dt className="text-zinc-600">Net</dt>
-                      <dd
-                        className={`font-semibold ${
-                          activeMonthNet < 0
-                            ? 'text-rose-700'
-                            : 'text-emerald-900'
-                        }`}
-                      >
-                        {activeMonthNet > 0 ? '+' : ''}
-                        {formatMoney(activeMonthNet, currencyCode)}
+                      <dd>
+                        <MoneyDisplay
+                          amountMinor={activeMonthNet}
+                          currencyCode={currencyCode}
+                          signMode="signed"
+                          tone={
+                            activeMonthNet < 0
+                              ? 'negative'
+                              : activeMonthNet > 0
+                                ? 'positive'
+                                : 'default'
+                          }
+                          className="font-semibold"
+                        />
                       </dd>
                     </div>
                   </dl>

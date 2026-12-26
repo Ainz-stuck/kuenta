@@ -1,9 +1,112 @@
 ---
 name: Kuenta
 description: Minimalist, high-contrast Philippine personal finance UI anchored in crisp optical whitespace, tabular PHP precision, and hairline structure.
+colors:
+  mint-ink: "#064e3b"
+  mint-ink-hover: "#065f46"
+  optical-paper: "#ffffff"
+  shell-ground: "#fafafa"
+  banknote-ink: "#09090b"
+  graphite-secondary: "#52525b"
+  hairline-rule: "#e4e4e7"
+  control-border: "#d4d4d8"
+  threshold-ok: "#065f46"
+  threshold-ok-bg: "#ecfdf5"
+  threshold-warning: "#d97706"
+  threshold-warning-bg: "#fffbeb"
+  threshold-exceeded: "#b91c1c"
+  threshold-exceeded-bg: "#fef2f2"
+  transfer-neutral: "#52525b"
+  transfer-neutral-bg: "#f4f4f5"
+typography:
+  hero-balance:
+    fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.875rem"
+    fontWeight: 600
+    lineHeight: 1.15
+    letterSpacing: "-0.025em"
+    fontFeature: "'tnum'"
+  page-title:
+    fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.5rem"
+    fontWeight: 600
+    lineHeight: 1.2
+    letterSpacing: "-0.02em"
+  section-heading:
+    fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 600
+    lineHeight: 1.4
+    letterSpacing: "-0.01em"
+  row-primary:
+    fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 500
+    lineHeight: 1.45
+    fontFeature: "'tnum'"
+  body:
+    fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: 1.5
+  micro-label:
+    fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 500
+    lineHeight: 1.35
+rounded:
+  xs: "2px"
+  sm: "4px"
+  md: "6px"
+spacing:
+  xs: "4px"
+  sm: "8px"
+  md: "16px"
+  lg: "24px"
+  xl: "32px"
+  band: "40px"
+components:
+  button-primary:
+    backgroundColor: "{colors.mint-ink}"
+    textColor: "{colors.optical-paper}"
+    typography: "{typography.row-primary}"
+    rounded: "{rounded.sm}"
+    padding: "8px 14px"
+  button-primary-hover:
+    backgroundColor: "{colors.mint-ink-hover}"
+  button-secondary:
+    backgroundColor: "{colors.optical-paper}"
+    textColor: "{colors.banknote-ink}"
+    typography: "{typography.row-primary}"
+    rounded: "{rounded.sm}"
+    padding: "8px 12px"
+  input-field:
+    backgroundColor: "{colors.optical-paper}"
+    textColor: "{colors.banknote-ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.sm}"
+    padding: "8px 12px"
+  badge-ok:
+    backgroundColor: "{colors.threshold-ok-bg}"
+    textColor: "{colors.mint-ink}"
+    rounded: "{rounded.xs}"
+    padding: "2px 6px"
+  badge-warning:
+    backgroundColor: "{colors.threshold-warning-bg}"
+    textColor: "{colors.threshold-warning}"
+    rounded: "{rounded.xs}"
+    padding: "2px 6px"
+  badge-exceeded:
+    backgroundColor: "{colors.threshold-exceeded-bg}"
+    textColor: "{colors.threshold-exceeded}"
+    rounded: "{rounded.xs}"
+    padding: "2px 6px"
+  badge-transfer:
+    backgroundColor: "{colors.transfer-neutral-bg}"
+    textColor: "{colors.transfer-neutral}"
+    rounded: "{rounded.xs}"
+    padding: "2px 6px"
 ---
-
-<!-- SEED: established with the user before implementation; re-run /impeccable document once there's code to capture the actual tokens and components. -->
 
 # Design System: Kuenta
 
@@ -11,97 +114,103 @@ description: Minimalist, high-contrast Philippine personal finance UI anchored i
 
 **Creative North Star: "BSP Mint Slip"**
 
-Kuenta takes its quiet authority from the precision of a fresh Bangko Sentral mint slip and high-contrast financial statements — without ever turning the interface into a skeuomorphic paper costume. The product is an Operate-mode daily workspace first: Philippines-based users log cash, bank, e-wallet (GCash/Maya), and credit card transactions outdoors in bright daylight on mobile and reconcile monthly budgets on laptops indoors. That physical scene mandates a **light-first, high-contrast polarity** (with dark mode deferred until post-MVP) so every peso and centavo reads instantaneously without glare or squinting.
+Kuenta takes its quiet authority from the precision of a fresh Bangko Sentral mint slip and high-contrast financial statements — without turning the interface into a skeuomorphic paper costume. Philippines-based users log cash, bank, e-wallet (GCash/Maya), and credit card transactions outdoors in bright daylight on mobile and reconcile monthly budgets on laptops indoors. That physical scene mandates a **light-first, high-contrast polarity** (`color-scheme: light`, dark mode deferred post-MVP) so every peso and centavo reads instantaneously without glare.
 
-Materially, the interface rejects nested card boxes, decorative gradients, and soft gray-on-gray card stacks. Structure comes from an optical-white content canvas, deep banknote-ink typography, a single committed deep-jade/teal shell accent, and crisp 1px hairline rules that let generous whitespace carry hierarchy. Its signature move is the **Inline Budget Runway Bar**: every monthly category row pairs right-aligned tabular PHP spent/limit figures with a razor-thin proportional track marked with an explicit 80% warning tick, turning budget headroom into a single horizontal scan.
+Materially, the interface rejects nested card boxes, decorative gradients, and gray-on-gray card stacks. Structure comes from an optical-white content canvas (`#ffffff`), deep banknote-ink typography (`#09090b`), a single committed deep-jade shell accent (`#064e3b`), and crisp 1px hairline rules (`#e4e4e7`) that let whitespace carry hierarchy. Its signature move is the **Inline Budget Runway Bar**: every monthly category row pairs right-aligned tabular PHP spent/limit figures with a razor-thin proportional track marked with an explicit threshold tick (default 80%) and a non-color status badge (`OK`, `Warning`, `Exceeded`).
 
-- **Imagery stance:** Restraint over decoration. On workspace screens, data and crisp iconography (Lucide, uniform stroke weight) carry the UI — no decorative illustrations, stock finance imagery, or ornamental icon tiles. On the public `/` entry surface, lead with real product truth and crisp interface demonstrations rather than generic lifestyle photos.
-- **Motion grammar:** Fast, state-driven, and strictly functional (target 150–250ms transitions for state changes, focus feedback, sheet/dialog open-close, and optimistic row updates). No orchestrated page-load choreography, parallax, or decorative hover bounce; respect `prefers-reduced-motion`.
+- **Imagery stance:** Data and uniform inline SVG iconography (`strokeWidth={1.75}`, `aria-hidden="true"`) carry workspace views; no decorative illustrations, stock photos, or emoji standing in for icons.
+- **Motion grammar:** Fast, state-driven transitions (`150ms–200ms`) for hover, focus, runway bar width updates, and `<dialog>` open/close; respect `prefers-reduced-motion` and skip page-load choreography.
 
 **Key Characteristics:**
-- Light-first optical-white canvas with high-contrast banknote-ink text (WCAG AA minimum, aiming higher on primary figures).
-- Zero nested-card clutter; 1px structural hairlines and whitespace replace stacked boxes.
-- Single committed deep-jade/teal shell and primary-action accent, paired with unambiguous semantic threshold states.
-- Strict vertical alignment of all PHP (`₱`) amounts via `font-variant-numeric: tabular-nums`.
-- Inline Budget Runway Bars with a visible 80% warning tick mark and non-color state cues.
+- Light-first optical-white canvas (`#ffffff`) with tinted shell chrome (`#fafafa`) and high-contrast banknote-ink figures (`#09090b`).
+- Zero nested-card clutter; 1px structural hairlines (`#e4e4e7`) and generous band spacing (`40px`) separate sections.
+- Single committed deep-jade accent (`#064e3b` / `#065f46`) paired with unified `red` (`#b91c1c`) for exceeded/negative/destructive states (never mixed `rose` vs `red`).
+- Strict vertical decimal alignment of all PHP (`₱`) amounts via `formatMoney` + `tabular-nums`.
+- Unified keyboard focus ring (`focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2`).
 
 ## Colors
 
-Restrained neutral architecture anchored by a single committed deep-jade/teal shell accent, reserving saturated semantic hues exclusively for financial meaning and budget thresholds. Exact hex/OKLCH values are `[to be resolved during implementation]`.
+Restrained neutral architecture anchored by a single committed deep-jade accent, reserving chromatic hues exclusively for primary action, active navigation, and financial/threshold states.
 
 ### Primary
-- **Mint Ink / Deep Jade** (`[to be resolved during implementation]`): Committed primary accent for shell anchoring (navigation rail/header markers), primary actions (e.g., Quick Add), active navigation states, and focus rings.
+- **Mint Ink** (`#064e3b`, Tailwind `emerald-900`): Primary action buttons (`Quick add`, form submits), brand mark, active navigation tint (`bg-emerald-900/10 text-emerald-950`), and caret.
+- **Mint Ink Hover** (`#065f46`, Tailwind `emerald-800`): Primary button hover, focus ring (`ring-emerald-800`), inflow text, and healthy budget runway fill.
 
 ### Neutral
-- **Optical Paper** (`[to be resolved during implementation]`): Primary content canvas for maximum daylight legibility on mobile and crisp whitespace on laptop.
-- **Tinted Shell Ground** (`[to be resolved during implementation]`): Subtle cool-neutral secondary surface differentiating navigation chrome, table headers, or summary strips from the main canvas without heavy boxes.
-- **Banknote Ink** (`[to be resolved during implementation]`): High-contrast primary ink for headings, wallet names, and all primary PHP amounts.
-- **Graphite Secondary** (`[to be resolved during implementation]`): Muted yet WCAG AA-compliant ink for timestamps, wallet type metadata, transfer notes, and secondary labels.
-- **Hairline Rule** (`[to be resolved during implementation]`): Subtle 1px structural dividers separating ledger rows, wallet items, and section bands.
+- **Optical Paper** (`#ffffff`, `bg-white`): Primary content canvas across all pages.
+- **Shell Ground** (`#fafafa`, `bg-zinc-50`): Tinted top header bar, table header rows, summary footers, and filter bars.
+- **Banknote Ink** (`#09090b`, `text-zinc-950`): Headings, wallet names, and primary PHP amounts.
+- **Graphite Secondary** (`#52525b`, `text-zinc-600`): WCAG AA-compliant secondary metadata, dates, captions, and inactive nav links (never lighter than `zinc-600` for body/metadata text on white).
+- **Hairline Rule** (`#e4e4e7`, `border-zinc-200`) & **Control Border** (`#d4d4d8`, `border-zinc-300`): Structural 1px dividers and interactive input/button borders.
 
 ### Semantic & Budget Thresholds
-- **Threshold Normal (`<80%`) & Inflow** (`[to be resolved during implementation]`): Calm deep-jade/emerald cue signaling healthy budget headroom or positive income inflow.
-- **Threshold Warning (`80–99%`)** (`[to be resolved during implementation]`): High-contrast ochre/amber cue signaling approaching monthly category limits, paired with explicit warning text/iconography.
-- **Threshold Exceeded (`>=100%`) & Destructive** (`[to be resolved during implementation]`): Crisp vermilion/crimson cue signaling exceeded category budgets, destructive actions, and validation errors, paired with explicit exceeded text/iconography.
-- **Transfer Neutral** (`[to be resolved during implementation]`): Distinct non-spending indicator for atomic wallet-to-wallet transfers so transfers never read as expenses or income.
+- **Threshold Normal (`<80%`) & Inflow** (`#065f46` on `#ecfdf5`, `emerald-800` / `emerald-50`): Healthy budget headroom and positive cashflow inflows (`OK` badge + check icon).
+- **Threshold Warning (`80–99%`)** (`#d97706` bar / `#451a03` text on `#fffbeb`, `amber-600` / `amber-950` / `amber-50`): Approaching monthly limit (`Warning` badge + triangle icon + 80% tick).
+- **Threshold Exceeded (`>=100%`), Negative & Destructive** (`#b91c1c` bar/text on `#fef2f2`, `red-700` / `red-900` / `red-50`): Exceeded budgets, negative balances, inline errors, and destructive confirmations (`Exceeded` badge + alert circle icon). Never substitute `rose-*`.
+- **Transfer Neutral** (`#52525b` on `#f4f4f5`, `zinc-600` / `zinc-100`): Atomic wallet-to-wallet transfers excluded from spending and budgets.
 
 ### Named Rules
-- **The Earned Color Rule.** Never use color for decoration or inactive chrome; every chromatic pixel must signal primary action, active selection, wallet/category differentiation, or a financial state.
-- **The Threshold Legibility Rule.** Budget states (`<80%` normal, `80–99%` warning, `>=100%` exceeded) must never rely on color alone — always pair color with numeric percentage, status label/badge or icon, and the 80% track tick.
+- **The Earned Color Rule.** Never use color for decoration or inactive chrome; every chromatic pixel must signal primary action, active selection, data series, or a financial state.
+- **The Threshold Legibility Rule.** Budget states (`<80%` OK, `80–99%` Warning, `>=100%` Exceeded) must always combine color with numeric percentage, icon+text `BudgetStatusBadge`, and the threshold tick mark on the runway track.
 
 ## Typography
 
-**UI & Numeric Font:** Single workhorse neo-grotesque sans-serif (`[to be resolved during implementation]`, avoiding decorative display fonts in Operate UI). **Monospace (optional):** Only if needed for raw identifiers or CSV previews (`[to be resolved during implementation]`); primary currency figures stay in the UI sans with strict tabular numerals so they feel cohesive rather than code-like.
+**UI & Numeric Font:** Single workhorse sans-serif (`Geist`, loaded via `next/font/google` in `layout.tsx`, with `ui-sans-serif, system-ui, sans-serif` fallback). No decorative display fonts and no unused monospace font downloads.
 
 ### Hierarchy
-Fixed `rem`-based scale (not fluid `clamp()` sizing) with a tight Operate-mode ratio (~1.125–1.2) so dense financial views stay scannable without noisy jumps. Exact sizes, weights, and line-heights are `[to be resolved during implementation]`:
-- **Hero Balance / Net Worth** (`[to be resolved during implementation]`): Largest numeric anchor on the dashboard; crisp weight contrast with `tabular-nums`.
-- **Section Heading** (`[to be resolved during implementation]`): Clear structural landmarks for Wallets, Monthly Budgets, and Ledger bands.
-- **Wallet & Row Primary** (`[to be resolved during implementation]`): Wallet names, category names, and primary ledger amounts (`tabular-nums`, right-aligned in tables).
-- **Body & Notes** (`[to be resolved during implementation]`): Transaction notes, form inputs, and helper copy (prose capped around 65–75ch where applicable).
-- **Micro Label & Status** (`[to be resolved during implementation]`): Wallet type tags (`Cash`, `Bank`, `E-Wallet`, `Credit Card`), date metadata, and budget threshold badges.
+Fixed `rem`-based Operate-mode scale:
+- **Hero Balance / Net Worth** (`600`, `1.875rem` / `text-3xl`, leading `1.15`, tracking `-0.025em`, `tabular-nums`): Unmistakable top numeric anchor on `/dashboard`.
+- **Page Title** (`600`, `1.5rem` / `text-2xl`, leading `1.2`, tracking `-0.02em`): Primary view headings (`Overview`, `Ledger`, `Monthly Budgets`, `Sign in to Kuenta`).
+- **Section Heading** (`600`, `1rem` / `text-base`, leading `1.4`, tracking `-0.01em`): Band landmarks (`Wallets`, `Monthly budgets`, `Spending by category`, `Recent ledger`).
+- **Wallet & Row Primary** (`500`–`600`, `0.875rem` / `text-sm`, `tabular-nums`): Wallet names, category names, and right-aligned PHP amounts.
+- **Body & Inputs** (`400`, `0.875rem` / `text-sm`, leading `1.5`, `1rem` on mobile touch inputs where needed to prevent iOS zoom).
+- **Micro Label & Status** (`500`, `0.75rem` / `text-xs`, leading `1.35`): Metric labels, wallet type tags (`Cash`, `Bank`, `E-Wallet`, `Credit Card`), timestamps, and status badges.
 
 ### Named Rules
-- **The Vertical Centavo Rule.** Every PHP (`₱`) amount, percentage, and numeric summary across wallets, ledger rows, charts, and budgets MUST apply `font-variant-numeric: tabular-nums` and right-align in columnar views so decimals align vertically.
+- **The Vertical Centavo Rule.** Every PHP (`₱`) amount, percentage, and numeric summary MUST format from integer minor units via `formatMoney` / `MoneyDisplay` with `tabular-nums` and right-align in columnar views.
 
 ## Layout
 
-Directional invariants for both laptop and mobile viewports (exact container widths, breakpoints, and spacing tokens `[to be resolved during implementation]`):
-
-- **Structural responsive adaptation:** Use breakpoint-driven structural shifts (persistent sidebar/rail on laptop collapsing to compact mobile navigation + reachable primary quick-add trigger on mobile; tabular ledger rows on laptop collapsing cleanly to scannable two-line rows on mobile) rather than shrinking fonts fluidly.
-- **Flat banded rhythm:** Organize pages into crisp horizontal bands and aligned grids separated by generous whitespace and 1px hairline rules — never cards inside cards.
-- **Predictable scan order:** Keep wallet balances, monthly budget guardrails, and recent ledger rows visually distinct through whitespace, alignment, and typographic weight so users can check net position and category headroom in seconds.
-- **Keyboard-first ergonomics:** Maintain logical tab order, visible focus rings, and mouse-free quick transaction entry across all primary workflows.
+- **Unified container width:** `max-w-6xl` (`72rem`) across every header and workspace page (`/`, `/login`, `/signup`, `/dashboard`, `/transactions`, `/budgets`) with `px-4 sm:px-6` horizontal padding so switching routes never shifts horizontally.
+- **Flat banded rhythm:** Sections sit flat on `bg-white` separated by `space-y-10` (`40px`) and 1px `border-y border-zinc-200` hairlines — never nested cards.
+- **Structural responsiveness:** 4-column hairline summary bands collapse to 2-column on tablet and 1–2-column on mobile; desktop ledger `<table>` collapses to two-line hairline mobile rows below `md`; filter bars wrap cleanly without horizontal overflow.
 
 ## Elevation & Depth
 
-Directional invariants (exact overlay shadow values `[to be resolved during implementation]`):
-
-- **Flat by default:** Main workspace content sits flat on the optical-white canvas with tonal surface separation (shell vs. content) and 1px hairline borders — no ambient drop shadows on wallet rows, budget bars, or ledger tables.
-- **Functional overlay elevation only:** Reserve subtle elevation and crisp borders strictly for transient layers that sit above the workspace — Quick-Add transaction/transfer dialogs, dropdown menus, date/month pickers, and toast notifications — rendered via portals/`<dialog>`/popover mechanisms so they escape clipping containers cleanly.
+- **Flat by default:** Workspace panels, wallet rows, stat bands, charts, and ledger tables have **zero drop shadows** (`shadow-none`). Separation comes from tonal shell contrast (`#fafafa` vs `#ffffff`) and 1px `#e4e4e7` hairlines.
+- **Transient overlay elevation only:** Subtle shadow (`shadow-xl`) and dimmed backdrop (`backdrop:bg-zinc-950/40`) are reserved exclusively for the native `<dialog>` in `QuickAddModal`.
 
 ## Shapes
 
-Directional invariants (exact radius and stroke tokens `[to be resolved during implementation]`):
+- **Consistent corner geometry:**
+  - `rounded-xs` (`2px`): Status badges, wallet type tags, and Inline Budget Runway tracks.
+  - `rounded-sm` (`4px`): All buttons, inputs, selects, inline error alerts, and active nav pills.
+  - `rounded-md` (`6px`): Transient `<dialog>` container only.
+- **Inline Budget Runway Bar:** `h-2` track (`bg-zinc-100 ring-1 ring-inset ring-zinc-200/80`) with a vertical `w-0.5 bg-zinc-700` tick at `alert_threshold_pct`% and a `w-1 bg-red-900` right-edge overflow cap when `>=100%`.
 
-- **Crisp, restrained geometry:** Small, consistent corner radii across buttons, inputs, status badges, and transient dialogs — sharp enough to feel precise and financial, never pill-heavy or toy-like.
-- **Hairline discipline:** 1px crisp borders for structural separation, form controls, and active focus states.
-- **Inline Budget Runway Bar:** A razor-thin horizontal progress track with a subtle vertical tick marking the category's alert threshold (default 80%) and clear visual overflow indication when spending hits `>=100%`.
+## Components
+
+Shared primitives live in `my-app/src/components/ui/FinanceChrome.tsx`:
+- **AppHeader:** Tinted `bg-zinc-50 border-b border-zinc-200` top bar (`max-w-6xl`) with `BrandMark`, `Kuenta` wordmark, `?month=`-preserving nav links (`Overview`, `Ledger`, `Budgets`), `rightSlot` (`Quick add` + optional month selector), and server-action `Sign out` button.
+- **MoneyDisplay:** Minor-unit PHP formatter (`formatMoney` + `tabular-nums`) with explicit `signMode` (`auto` | `inflow` | `outflow`) and semantic `tone` (`default` | `positive` | `negative` | `muted`).
+- **StatCard:** Flat hairline metric cell (label, value slot, optional caption) used inside `border-y border-zinc-200` summary bands — no box shadow or nested borders.
+- **BudgetStatusBadge:** Non-color-only badge pairing uniform inline SVG icon (`check`, `warning triangle`, `alert circle`) with `OK` / `Warning` / `Exceeded` label.
+- **EmptyState:** Flat hairline `border-y border-zinc-200` instructive empty state with title, concise recovery copy, and optional action slot.
+- **QuickAddModal:** Native `<dialog>` quick entry with roving-tabindex `Expense / Income / Transfer` tabs, `Escape` / backdrop dismissal, Enter-to-submit, inline field errors (`role="alert"`), and wallet-count empty guidance.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** format every currency value from integer minor units (`BIGINT`) using `Intl.NumberFormat` (`PHP` / `₱`) with `font-variant-numeric: tabular-nums` and vertically aligned decimals.
-- **Do** use **"Wallets"** as the user-facing term across all navigation, labels, and copy (mapping cleanly to `Cash`, `Bank`, `E-Wallet`, and `Credit Card`).
-- **Do** pair color with text/percentage/icon cues and the 80% runway tick on all monthly budget thresholds (`<80%` normal, `80–99%` warning, `>=100%` exceeded).
-- **Do** separate workspace sections with crisp whitespace and 1px hairline rules rather than wrapping sections in nested cards.
-- **Do** ship complete interactive states (`default`, `hover`, `focus-visible`, `active`, `disabled`, `loading` skeleton, `error`, and instructive `empty` states) with WCAG AA contrast and full keyboard operability.
-- **Do** visually distinguish atomic wallet-to-wallet transfers from expenses and income so users immediately see they do not inflate spending or budgets.
+- **Do** format every currency value via `formatMoney` / `MoneyDisplay` (`PHP` / `₱`, `tabular-nums`, right-aligned in tables and lists).
+- **Do** use **"Wallets"** across all user-facing copy (`Cash`, `Bank`, `E-Wallet`, `Credit Card`) and **"Quick add"** consistently for the primary entry trigger.
+- **Do** pair color with numeric percentage, `BudgetStatusBadge`, and the threshold tick mark on every budget progress bar.
+- **Do** use `red-*` (`text-red-700`, `bg-red-50`, `border-red-200`/`300`) for all negative balances, errors, exceeded states, and destructive actions.
+- **Do** use `rounded-sm` on buttons/inputs/alerts, `rounded-xs` on badges/tracks, and `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2` on all interactive controls.
+- **Do** ship explicit loading skeletons, instructive `EmptyState` views, disabled pending states, and accessible `role="alert"` error banners.
 
 ### Don't:
-- **Don't** nest cards inside cards, stack drop shadows on data panels, or add decorative gradients/glassmorphism.
-- **Don't** introduce decorative display fonts into Operate UI labels, buttons, tables, or numeric readouts.
-- **Don't** rely on color alone to communicate budget warnings, exceeded states, or income vs. expense direction.
-- **Don't** add orchestrated page-load animations or gratuitous motion that slows down daily transaction logging.
-- **Don't** invent placeholder commercial claims, testimonials, or unverified metrics on the public `/` surface.
-- **Don't** build dark mode tokens prematurely unless explicitly prioritized — keep light-first contrast spotless first.
+- **Don't** nest cards inside cards, add drop shadows to data panels, or add eyebrow/kicker labels above headings.
+- **Don't** mix `rose-*` and `red-*` or `rounded`, `rounded-sm`, and `rounded-md` across buttons/inputs on different pages.
+- **Don't** rely on color alone to signal `Warning` (`80–99%`), `Exceeded` (`>=100%`), or `Transfer` vs `Expense`/`Income`.
+- **Don't** install unrequested UI/chart/icon packages when zero-dependency primitives and SVG charts already serve the product.
+- **Don't** invent testimonials, user counts, or unverified metrics on `/`.

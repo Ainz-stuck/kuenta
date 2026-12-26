@@ -1,7 +1,110 @@
 import React from 'react';
 import Link from 'next/link';
 import { signOut } from '@/src/actions/auth';
+import { formatMoney } from '@/src/lib/money';
 import type { AccountType, BudgetStatus } from '@/src/types/database.types';
+
+export interface MoneyDisplayProps {
+  amountMinor: number | bigint;
+  currencyCode?: string;
+  signMode?: 'auto' | 'signed' | 'inflow' | 'outflow';
+  tone?: 'default' | 'positive' | 'negative' | 'muted';
+  className?: string;
+}
+
+const MONEY_TONE_CLASSES: Record<NonNullable<MoneyDisplayProps['tone']>, string> = {
+  default: 'text-zinc-950',
+  positive: 'text-emerald-900',
+  negative: 'text-red-700',
+  muted: 'text-zinc-600',
+};
+
+export function MoneyDisplay({
+  amountMinor,
+  currencyCode = 'PHP',
+  signMode = 'auto',
+  tone = 'default',
+  className = '',
+}: MoneyDisplayProps): React.JSX.Element {
+  const minorBigInt =
+    typeof amountMinor === 'bigint'
+      ? amountMinor
+      : BigInt(Math.trunc(amountMinor));
+
+  let formatted: string;
+  if (signMode === 'inflow') {
+    const absMinor = minorBigInt < BigInt(0) ? -minorBigInt : minorBigInt;
+    formatted = `+${formatMoney(absMinor, currencyCode)}`;
+  } else if (signMode === 'outflow') {
+    const absMinor = minorBigInt < BigInt(0) ? -minorBigInt : minorBigInt;
+    formatted = `-${formatMoney(absMinor, currencyCode)}`;
+  } else if (signMode === 'signed' && minorBigInt > BigInt(0)) {
+    formatted = `+${formatMoney(minorBigInt, currencyCode)}`;
+  } else {
+    formatted = formatMoney(minorBigInt, currencyCode);
+  }
+
+  return (
+    <span className={`tabular-nums ${MONEY_TONE_CLASSES[tone]} ${className}`.trim()}>
+      {formatted}
+    </span>
+  );
+}
+
+export interface StatCardProps {
+  label: string;
+  value: React.ReactNode;
+  caption?: React.ReactNode;
+  align?: 'left' | 'right';
+  className?: string;
+}
+
+export function StatCard({
+  label,
+  value,
+  caption,
+  align = 'left',
+  className = '',
+}: StatCardProps): React.JSX.Element {
+  const alignClass = align === 'right' ? 'text-right' : 'text-left';
+  return (
+    <div className={`${alignClass} ${className}`.trim()}>
+      <dt className="text-xs font-medium text-zinc-600">{label}</dt>
+      <dd className="mt-1.5">{value}</dd>
+      {caption ? (
+        <p className="mt-1 text-xs tabular-nums text-zinc-600">{caption}</p>
+      ) : null}
+    </div>
+  );
+}
+
+export interface EmptyStateProps {
+  title: string;
+  description: string;
+  action?: React.ReactNode;
+  compact?: boolean;
+}
+
+export function EmptyState({
+  title,
+  description,
+  action,
+  compact = false,
+}: EmptyStateProps): React.JSX.Element {
+  return (
+    <div
+      className={`border-y border-zinc-200 bg-white px-4 text-center ${
+        compact ? 'py-8' : 'py-12'
+      }`}
+    >
+      <p className="text-sm font-medium text-zinc-950">{title}</p>
+      <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-zinc-600">
+        {description}
+      </p>
+      {action ? <div className="mt-4">{action}</div> : null}
+    </div>
+  );
+}
 
 export const WALLET_TYPE_LABELS: Record<AccountType, string> = {
   cash: 'Cash',
