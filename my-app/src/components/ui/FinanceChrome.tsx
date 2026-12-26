@@ -230,7 +230,7 @@ export function WalletTypeIcon({
   }
 }
 
-function BudgetStatusIcon({
+export function BudgetStatusIcon({
   status,
 }: {
   status: BudgetStatus;
@@ -332,10 +332,10 @@ export function AppHeader({
   return (
     <header className="border-b border-zinc-200 bg-zinc-50">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:px-6">
-        <div className="flex flex-wrap items-center gap-6">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:gap-x-6">
           <Link
             href={`/dashboard${monthSuffix}`}
-            className="inline-flex items-center gap-2 rounded-xs text-base font-semibold tracking-tight text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+            className="inline-flex h-9 items-center gap-2 rounded-xs text-base font-semibold tracking-tight text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
           >
             <BrandMark />
             <span>Kuenta</span>
@@ -343,7 +343,7 @@ export function AppHeader({
 
           <nav
             aria-label="Primary"
-            className="flex items-center gap-1 sm:gap-2"
+            className="flex flex-wrap items-center gap-1 sm:gap-2"
           >
             {NAV_ITEMS.map((item) => {
               const isActive = item.key === activePage;
@@ -354,8 +354,8 @@ export function AppHeader({
                   aria-current={isActive ? 'page' : undefined}
                   className={
                     isActive
-                      ? 'rounded-sm border border-emerald-900/15 bg-emerald-900/10 px-2.5 py-1.5 text-sm font-semibold text-emerald-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2'
-                      : 'rounded-sm px-2.5 py-1.5 text-sm font-medium text-zinc-600 transition-colors duration-150 hover:bg-zinc-200/60 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2'
+                      ? 'inline-flex h-9 items-center rounded-sm border border-emerald-900/15 bg-emerald-900/10 px-2.5 text-sm font-semibold text-emerald-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2'
+                      : 'inline-flex h-9 items-center rounded-sm border border-transparent px-2.5 text-sm font-medium text-zinc-600 transition-colors duration-150 hover:bg-zinc-200/60 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2'
                   }
                 >
                   {item.label}
@@ -369,10 +369,10 @@ export function AppHeader({
           <div className="flex flex-wrap items-center gap-2">
             {rightSlot}
             {showSignOut ? (
-              <form action={signOut}>
+              <form action={signOut} className="flex">
                 <button
                   type="submit"
-                  className="inline-flex items-center justify-center rounded-sm border border-zinc-200 bg-white px-3 py-2 text-sm font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                  className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-sm border border-zinc-300 bg-white px-3 text-sm font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
                 >
                   Sign out
                 </button>

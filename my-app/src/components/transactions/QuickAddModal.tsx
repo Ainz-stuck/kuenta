@@ -361,6 +361,7 @@ export function QuickAddModal({
   }
 
   const titleId = `${idPrefix}-title`;
+  const tabPanelId = `${idPrefix}-tabpanel`;
   const amountId = `${idPrefix}-amount`;
   const walletId = `${idPrefix}-wallet`;
   const fromWalletId = `${idPrefix}-from-wallet`;
@@ -368,6 +369,13 @@ export function QuickAddModal({
   const categorySelectId = `${idPrefix}-category`;
   const occurredAtId = `${idPrefix}-occurred-at`;
   const noteId = `${idPrefix}-note`;
+
+  const modeCue =
+    activeTab === 'transfer'
+      ? 'Internal transfer'
+      : activeTab === 'income'
+        ? 'Inflow'
+        : 'Outflow';
 
   const amountError = fieldErrors.amount_minor?.[0];
   const accountError = fieldErrors.account_id?.[0];
@@ -391,7 +399,7 @@ export function QuickAddModal({
         ref={triggerButtonRef}
         type="button"
         onClick={openModal}
-        className="inline-flex items-center justify-center gap-1.5 rounded-sm bg-emerald-900 px-3.5 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 active:bg-emerald-950"
+        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-sm bg-emerald-900 px-3.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 active:bg-emerald-950"
       >
         <svg
           className="h-4 w-4 shrink-0"
@@ -438,7 +446,7 @@ export function QuickAddModal({
             closeModal();
           }
         }}
-        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-md border border-zinc-200 bg-white p-0 text-zinc-950 shadow-xl backdrop:bg-zinc-950/40"
+        className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-md border border-zinc-200 bg-white p-0 text-zinc-950 shadow-xl backdrop:bg-zinc-950/40"
       >
         <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
           <h2 id={titleId} className="text-base font-semibold tracking-tight text-zinc-950">
@@ -478,12 +486,14 @@ export function QuickAddModal({
               return (
                 <button
                   key={tab.id}
+                  id={`${idPrefix}-tab-${tab.id}`}
                   ref={(el) => {
                     tabRefs.current[index] = el;
                   }}
                   type="button"
                   role="tab"
                   aria-selected={selected}
+                  aria-controls={tabPanelId}
                   tabIndex={selected ? 0 : -1}
                   disabled={isPending}
                   onClick={() => handleTabChange(tab.id)}
@@ -501,6 +511,11 @@ export function QuickAddModal({
           </div>
         </div>
 
+        <div
+          id={tabPanelId}
+          role="tabpanel"
+          aria-labelledby={`${idPrefix}-tab-${activeTab}`}
+        >
         {missingWalletsForMode ? (
           <div className="space-y-4 px-5 py-5">
             <div
@@ -562,12 +577,17 @@ export function QuickAddModal({
             ) : null}
 
             <div>
-              <label
-                htmlFor={amountId}
-                className="mb-1.5 block text-xs font-medium text-zinc-700"
-              >
-                Amount ({currencyCode})
-              </label>
+              <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                <label
+                  htmlFor={amountId}
+                  className="text-xs font-medium text-zinc-700"
+                >
+                  Amount ({currencyCode})
+                </label>
+                <span className="rounded-xs border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[11px] font-medium leading-none text-zinc-700">
+                  {modeCue}
+                </span>
+              </div>
               <div className="relative flex items-center">
                 <span
                   aria-hidden="true"
@@ -594,7 +614,7 @@ export function QuickAddModal({
                   aria-describedby={
                     amountError ? `${amountId}-error` : `${amountId}-hint`
                   }
-                  className={`w-full rounded-sm border bg-white py-2 pr-3 pl-8 text-right text-base font-medium tabular-nums text-zinc-950 placeholder:text-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 disabled:text-zinc-500 ${
+                  className={`w-full rounded-sm border bg-white py-2 pr-3 pl-8 text-right text-base font-medium tabular-nums text-zinc-950 placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 disabled:text-zinc-500 ${
                     amountError ? 'border-red-600' : 'border-zinc-300'
                   }`}
                 />
@@ -631,7 +651,7 @@ export function QuickAddModal({
                     value={fromAccountId}
                     onChange={(event) => handleFromWalletChange(event.target.value)}
                     aria-invalid={Boolean(fromWalletError)}
-                    className={`w-full rounded-sm border bg-white px-3 py-2 text-sm text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 ${
+                    className={`w-full rounded-sm border bg-white px-3 py-2 text-base text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 sm:text-sm ${
                       fromWalletError ? 'border-red-600' : 'border-zinc-300'
                     }`}
                   >
@@ -664,7 +684,7 @@ export function QuickAddModal({
                     value={toAccountId}
                     onChange={(event) => handleToWalletChange(event.target.value)}
                     aria-invalid={Boolean(toWalletError)}
-                    className={`w-full rounded-sm border bg-white px-3 py-2 text-sm text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 ${
+                    className={`w-full rounded-sm border bg-white px-3 py-2 text-base text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 sm:text-sm ${
                       toWalletError ? 'border-red-600' : 'border-zinc-300'
                     }`}
                   >
@@ -689,7 +709,7 @@ export function QuickAddModal({
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
+                <div className="min-w-0">
                   <label
                     htmlFor={walletId}
                     className="mb-1.5 block text-xs font-medium text-zinc-700"
@@ -707,7 +727,7 @@ export function QuickAddModal({
                       clearFieldError('account_id');
                     }}
                     aria-invalid={Boolean(accountError)}
-                    className={`w-full rounded-sm border bg-white px-3 py-2 text-sm text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 ${
+                    className={`w-full rounded-sm border bg-white px-3 py-2 text-base text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 sm:text-sm ${
                       accountError ? 'border-red-600' : 'border-zinc-300'
                     }`}
                   >
@@ -724,7 +744,7 @@ export function QuickAddModal({
                   ) : null}
                 </div>
 
-                <div>
+                <div className="min-w-0">
                   <label
                     htmlFor={categorySelectId}
                     className="mb-1.5 block text-xs font-medium text-zinc-700"
@@ -741,7 +761,7 @@ export function QuickAddModal({
                       clearFieldError('category_id');
                     }}
                     aria-invalid={Boolean(categoryError)}
-                    className={`w-full rounded-sm border bg-white px-3 py-2 text-sm text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 ${
+                    className={`w-full rounded-sm border bg-white px-3 py-2 text-base text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 sm:text-sm ${
                       categoryError ? 'border-red-600' : 'border-zinc-300'
                     }`}
                   >
@@ -762,7 +782,7 @@ export function QuickAddModal({
             )}
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
+              <div className="min-w-0">
                 <label
                   htmlFor={occurredAtId}
                   className="mb-1.5 block text-xs font-medium text-zinc-700"
@@ -780,7 +800,7 @@ export function QuickAddModal({
                     clearFieldError('occurred_at');
                   }}
                   aria-invalid={Boolean(occurredAtError)}
-                  className={`w-full rounded-sm border bg-white px-3 py-2 text-sm tabular-nums text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 ${
+                  className={`w-full rounded-sm border bg-white px-3 py-2 text-base tabular-nums text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 sm:text-sm ${
                     occurredAtError ? 'border-red-600' : 'border-zinc-300'
                   }`}
                 />
@@ -791,7 +811,7 @@ export function QuickAddModal({
                 ) : null}
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label
                   htmlFor={noteId}
                   className="mb-1.5 block text-xs font-medium text-zinc-700"
@@ -811,7 +831,7 @@ export function QuickAddModal({
                     clearFieldError('note');
                   }}
                   aria-invalid={Boolean(noteError)}
-                  className={`w-full rounded-sm border bg-white px-3 py-2 text-sm text-zinc-950 placeholder:text-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 ${
+                  className={`w-full rounded-sm border bg-white px-3 py-2 text-base text-zinc-950 placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 sm:text-sm ${
                     noteError ? 'border-red-600' : 'border-zinc-300'
                   }`}
                 />
@@ -842,6 +862,7 @@ export function QuickAddModal({
             </div>
           </form>
         )}
+        </div>
       </dialog>
     </>
   );

@@ -106,6 +106,8 @@ export function CashflowCharts({
   );
   const activeCategoryKey = pinnedCategoryKey ?? hoveredCategoryKey;
   const [focusedMonth, setFocusedMonth] = useState<string>(selectedMonth);
+  const [hoveredMonth, setHoveredMonth] = useState<string | null>(null);
+  const activeMonthKey = hoveredMonth ?? focusedMonth;
 
   // Prepare category donut data (expense rows only, positive amounts)
   const positiveCategories = categoryBreakdown
@@ -193,7 +195,7 @@ export function CashflowCharts({
   const yTicks = [scaleMaxMinor, Math.round(scaleMaxMinor / 2), 0];
 
   const activeMonthPoint =
-    monthlySeries.find((m) => m.month === focusedMonth) ??
+    monthlySeries.find((m) => m.month === activeMonthKey) ??
     monthlySeries.find((m) => m.month === selectedMonth) ??
     monthlySeries[monthlySeries.length - 1] ??
     null;
@@ -219,7 +221,7 @@ export function CashflowCharts({
   const centerAmountMinor = activeCategory
     ? activeCategory.amountMinor
     : totalCategoryExpenseMinor;
-  const useCompactCenterAmount = Math.abs(centerAmountMinor) >= 100_000_000;
+  const useCompactCenterAmount = Math.abs(centerAmountMinor) >= 10_000_000;
 
   return (
     <section
@@ -426,128 +428,130 @@ export function CashflowCharts({
           />
         ) : (
           <div className="border-y border-zinc-200 py-4">
-            <svg
-              viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-              className="h-auto w-full"
-              role="img"
-              aria-label={`Monthly income versus expense for the 6 months ending ${selectedMonthLabel}. ${monthlySeries
-                .map(
-                  (m) =>
-                    `${m.label}: income ${formatMoney(m.incomeMinor, currencyCode)}, expense ${formatMoney(m.expenseMinor, currencyCode)}`
-                )
-                .join('; ')}.`}
-            >
-              {/* Horizontal hairline gridlines & compact formatted Y ticks */}
-              {yTicks.map((tickMinor) => {
-                const ratio =
-                  scaleMaxMinor > 0 ? tickMinor / scaleMaxMinor : 0;
-                const y = padTop + plotHeight - ratio * plotHeight;
-                return (
-                  <g key={tickMinor}>
-                    <line
-                      x1={padLeft}
-                      x2={svgWidth - padRight}
-                      y1={y}
-                      y2={y}
-                      stroke={tickMinor === 0 ? '#d4d4d8' : '#e4e4e7'}
-                      strokeWidth="1"
-                    />
-                    <text
-                      x={padLeft - 8}
-                      y={y + 3.5}
-                      textAnchor="end"
-                      className="fill-zinc-600 text-[11px]"
-                      style={{ fontVariantNumeric: 'tabular-nums' }}
-                    >
-                      {formatCompactMoney(tickMinor, currencyCode)}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {/* Grouped month bars */}
-              {monthlySeries.map((point, index) => {
-                const groupX = padLeft + index * groupWidth;
-                const centerX = groupX + groupWidth / 2;
-                const incomeHeight =
-                  scaleMaxMinor > 0
-                    ? (point.incomeMinor / scaleMaxMinor) * plotHeight
-                    : 0;
-                const expenseHeight =
-                  scaleMaxMinor > 0
-                    ? (point.expenseMinor / scaleMaxMinor) * plotHeight
-                    : 0;
-                const incomeX = centerX - barGap / 2 - barWidth;
-                const expenseX = centerX + barGap / 2;
-                const isSelected = point.month === selectedMonth;
-                const isFocused = point.month === activeMonthPoint?.month;
-
-                return (
-                  <g
-                    key={point.month}
-                    className="cursor-pointer"
-                    onMouseEnter={() => setFocusedMonth(point.month)}
-                    onClick={() => setFocusedMonth(point.month)}
-                  >
-                    <rect
-                      x={groupX + 3}
-                      y={padTop}
-                      width={Math.max(groupWidth - 6, 0)}
-                      height={plotHeight}
-                      fill={isFocused ? '#f4f4f5' : 'transparent'}
-                      stroke={isFocused ? '#e4e4e7' : 'none'}
-                      strokeWidth="1"
-                      rx="2"
-                    />
-
-                    {point.incomeMinor > 0 && (
-                      <rect
-                        x={incomeX}
-                        y={padTop + plotHeight - Math.max(incomeHeight, 2)}
-                        width={barWidth}
-                        height={Math.max(incomeHeight, 2)}
-                        fill="#065f46"
-                        rx="1.5"
+            <div className="overflow-x-auto">
+              <svg
+                viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+                className="h-auto w-full min-w-[440px]"
+                onMouseLeave={() => setHoveredMonth(null)}
+                role="img"
+                aria-label={`Monthly income versus expense for the 6 months ending ${selectedMonthLabel}. ${monthlySeries
+                  .map(
+                    (m) =>
+                      `${m.label}: income ${formatMoney(m.incomeMinor, currencyCode)}, expense ${formatMoney(m.expenseMinor, currencyCode)}`
+                  )
+                  .join('; ')}.`}
+              >
+                {/* Horizontal hairline gridlines & compact formatted Y ticks */}
+                {yTicks.map((tickMinor) => {
+                  const ratio =
+                    scaleMaxMinor > 0 ? tickMinor / scaleMaxMinor : 0;
+                  const y = padTop + plotHeight - ratio * plotHeight;
+                  return (
+                    <g key={tickMinor}>
+                      <line
+                        x1={padLeft}
+                        x2={svgWidth - padRight}
+                        y1={y}
+                        y2={y}
+                        stroke={tickMinor === 0 ? '#d4d4d8' : '#e4e4e7'}
+                        strokeWidth="1"
+                      />
+                      <text
+                        x={padLeft - 8}
+                        y={y + 4}
+                        textAnchor="end"
+                        className="fill-zinc-600 text-xs"
+                        style={{ fontVariantNumeric: 'tabular-nums' }}
                       >
-                        <title>
-                          {point.label} Income:{' '}
-                          {formatMoney(point.incomeMinor, currencyCode)}
-                        </title>
-                      </rect>
-                    )}
+                        {formatCompactMoney(tickMinor, currencyCode)}
+                      </text>
+                    </g>
+                  );
+                })}
 
-                    {point.expenseMinor > 0 && (
-                      <rect
-                        x={expenseX}
-                        y={padTop + plotHeight - Math.max(expenseHeight, 2)}
-                        width={barWidth}
-                        height={Math.max(expenseHeight, 2)}
-                        fill="#3f3f46"
-                        rx="1.5"
-                      >
-                        <title>
-                          {point.label} Expense:{' '}
-                          {formatMoney(point.expenseMinor, currencyCode)}
-                        </title>
-                      </rect>
-                    )}
+                {/* Grouped month bars */}
+                {monthlySeries.map((point, index) => {
+                  const groupX = padLeft + index * groupWidth;
+                  const centerX = groupX + groupWidth / 2;
+                  const incomeHeight =
+                    scaleMaxMinor > 0
+                      ? (point.incomeMinor / scaleMaxMinor) * plotHeight
+                      : 0;
+                  const expenseHeight =
+                    scaleMaxMinor > 0
+                      ? (point.expenseMinor / scaleMaxMinor) * plotHeight
+                      : 0;
+                  const incomeX = centerX - barGap / 2 - barWidth;
+                  const expenseX = centerX + barGap / 2;
+                  const isFocused = point.month === activeMonthPoint?.month;
 
-                    <text
-                      x={centerX}
-                      y={svgHeight - 8}
-                      textAnchor="middle"
-                      className={`text-[11px] ${
-                        isFocused || isSelected
-                          ? 'fill-emerald-900 font-semibold'
-                          : 'fill-zinc-600'
-                      }`}
+                  return (
+                    <g
+                      key={point.month}
+                      className="cursor-pointer"
+                      onMouseEnter={() => setHoveredMonth(point.month)}
+                      onClick={() => setFocusedMonth(point.month)}
                     >
-                      {point.label}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
+                      <rect
+                        x={groupX + 3}
+                        y={padTop}
+                        width={Math.max(groupWidth - 6, 0)}
+                        height={plotHeight}
+                        fill={isFocused ? '#f4f4f5' : 'transparent'}
+                        stroke={isFocused ? '#e4e4e7' : 'none'}
+                        strokeWidth="1"
+                        rx="2"
+                      />
+
+                      {point.incomeMinor > 0 && (
+                        <rect
+                          x={incomeX}
+                          y={padTop + plotHeight - Math.max(incomeHeight, 2)}
+                          width={barWidth}
+                          height={Math.max(incomeHeight, 2)}
+                          fill="#065f46"
+                          rx="1.5"
+                        >
+                          <title>
+                            {point.label} Income:{' '}
+                            {formatMoney(point.incomeMinor, currencyCode)}
+                          </title>
+                        </rect>
+                      )}
+
+                      {point.expenseMinor > 0 && (
+                        <rect
+                          x={expenseX}
+                          y={padTop + plotHeight - Math.max(expenseHeight, 2)}
+                          width={barWidth}
+                          height={Math.max(expenseHeight, 2)}
+                          fill="#3f3f46"
+                          rx="1.5"
+                        >
+                          <title>
+                            {point.label} Expense:{' '}
+                            {formatMoney(point.expenseMinor, currencyCode)}
+                          </title>
+                        </rect>
+                      )}
+
+                      <text
+                        x={centerX}
+                        y={svgHeight - 8}
+                        textAnchor="middle"
+                        className={`text-xs ${
+                          isFocused
+                            ? 'fill-emerald-900 font-semibold'
+                            : 'fill-zinc-600'
+                        }`}
+                      >
+                        {point.label}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+            </div>
 
             {/* Keyboard-accessible month selector & tabular readout strip */}
             {activeMonthPoint && (

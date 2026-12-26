@@ -5,6 +5,7 @@ import { BudgetList } from '@/src/components/budgets/BudgetList';
 import { QuickAddModal } from '@/src/components/transactions/QuickAddModal';
 import {
   AppHeader,
+  BudgetStatusIcon,
   MoneyDisplay,
   StatCard,
 } from '@/src/components/ui/FinanceChrome';
@@ -42,10 +43,7 @@ function BudgetsSkeleton(): React.JSX.Element {
         activePage="budgets"
         showSignOut={false}
         rightSlot={
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="h-9 w-36 rounded-sm bg-zinc-200/80 animate-pulse motion-reduce:animate-none" />
-            <div className="h-9 w-32 rounded-sm bg-emerald-900/20 animate-pulse motion-reduce:animate-none" />
-          </div>
+          <div className="h-9 w-28 rounded-sm bg-emerald-900/20 animate-pulse motion-reduce:animate-none" />
         }
       />
 
@@ -55,10 +53,7 @@ function BudgetsSkeleton(): React.JSX.Element {
             <div className="h-7 w-48 rounded-xs bg-zinc-200/80 animate-pulse motion-reduce:animate-none" />
             <div className="h-4 w-64 rounded-xs bg-zinc-100 animate-pulse motion-reduce:animate-none" />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="h-8 w-24 rounded-sm bg-zinc-100 animate-pulse motion-reduce:animate-none" />
-            <div className="h-8 w-24 rounded-sm bg-zinc-100 animate-pulse motion-reduce:animate-none" />
-          </div>
+          <div className="h-9 w-56 rounded-sm bg-zinc-200/80 animate-pulse motion-reduce:animate-none" />
         </div>
 
         <div className="grid grid-cols-1 divide-y divide-zinc-200 border-y border-zinc-200 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
@@ -238,37 +233,11 @@ async function BudgetsContent({
         activePage="budgets"
         month={month}
         rightSlot={
-          <>
-            <form
-              key={month}
-              method="GET"
-              action="/budgets"
-              className="flex flex-wrap items-center gap-1.5"
-            >
-              <label htmlFor="budgets-month-picker" className="sr-only">
-                Select budget month
-              </label>
-              <input
-                id="budgets-month-picker"
-                type="month"
-                name="month"
-                defaultValue={month}
-                className="min-w-0 max-w-full rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-sm tabular-nums text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-              />
-              <button
-                type="submit"
-                className="shrink-0 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-sm font-medium text-zinc-800 transition-colors duration-150 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-              >
-                Go
-              </button>
-            </form>
-
-            <QuickAddModal
-              wallets={activeWallets}
-              categories={categories}
-              currencyCode={currencyCode}
-            />
-          </>
+          <QuickAddModal
+            wallets={activeWallets}
+            categories={categories}
+            currencyCode={currencyCode}
+          />
         }
       />
 
@@ -284,10 +253,11 @@ async function BudgetsContent({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex max-w-full min-w-0 items-center rounded-sm border border-zinc-300 bg-white">
             <Link
               href={`/budgets?month=${encodeURIComponent(prevMonth)}`}
-              className="inline-flex items-center gap-1 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+              aria-label={`Previous month (${formatMonthDisplay(prevMonth, 'long')})`}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-l-sm border-r border-zinc-200 text-zinc-600 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
             >
               <svg
                 className="h-3.5 w-3.5"
@@ -301,13 +271,37 @@ async function BudgetsContent({
               >
                 <path d="m15 18-6-6 6-6" />
               </svg>
-              <span>{formatMonthDisplay(prevMonth, 'short')}</span>
             </Link>
+
+            <form
+              key={month}
+              method="GET"
+              action="/budgets"
+              className="flex min-w-0 items-center"
+            >
+              <label htmlFor="budgets-month-picker" className="sr-only">
+                Select budget month
+              </label>
+              <input
+                id="budgets-month-picker"
+                type="month"
+                name="month"
+                defaultValue={month}
+                className="h-9 w-[8.75rem] min-w-0 bg-transparent px-2.5 text-base font-medium tabular-nums text-zinc-900 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 sm:w-auto sm:text-sm"
+              />
+              <button
+                type="submit"
+                className="h-9 shrink-0 border-l border-zinc-200 px-3 text-sm font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+              >
+                Go
+              </button>
+            </form>
+
             <Link
               href={`/budgets?month=${encodeURIComponent(nextMonth)}`}
-              className="inline-flex items-center gap-1 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+              aria-label={`Next month (${formatMonthDisplay(nextMonth, 'long')})`}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-r-sm border-l border-zinc-200 text-zinc-600 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
             >
-              <span>{formatMonthDisplay(nextMonth, 'short')}</span>
               <svg
                 className="h-3.5 w-3.5"
                 viewBox="0 0 24 24"
@@ -410,26 +404,33 @@ async function BudgetsContent({
               value={
                 <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium tabular-nums">
                   <span
-                    className={`rounded-xs border px-1.5 py-0.5 ${
+                    className={`inline-flex items-center gap-1 rounded-xs border px-1.5 py-0.5 ${
                       exceededCount > 0
                         ? 'border-red-300 bg-red-50 text-red-900'
                         : 'border-zinc-200 bg-zinc-50 text-zinc-600'
                     }`}
                   >
-                    {exceededCount} Exceeded
+                    <BudgetStatusIcon status="exceeded" />
+                    <span>{exceededCount} Exceeded</span>
                   </span>
                   <span
-                    className={`rounded-xs border px-1.5 py-0.5 ${
+                    className={`inline-flex items-center gap-1 rounded-xs border px-1.5 py-0.5 ${
                       warningCount > 0
                         ? 'border-amber-300 bg-amber-50 text-amber-950'
                         : 'border-zinc-200 bg-zinc-50 text-zinc-600'
                     }`}
                   >
-                    {warningCount} Warning
+                    <BudgetStatusIcon status="warning" />
+                    <span>{warningCount} Warning</span>
                   </span>
                 </div>
               }
-              caption={`${okCount} OK`}
+              caption={
+                <span className="inline-flex items-center gap-1">
+                  <BudgetStatusIcon status="ok" />
+                  <span>{okCount} OK</span>
+                </span>
+              }
               className="py-4 sm:border-t sm:border-l sm:border-zinc-200 sm:pl-6 lg:border-t-0 lg:border-l-0 lg:pl-6 lg:py-5"
             />
           </dl>

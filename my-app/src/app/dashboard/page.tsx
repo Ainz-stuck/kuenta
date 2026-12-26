@@ -29,7 +29,77 @@ import type {
   AccountBalanceRow,
   CategoryRow,
   MonthlyBudgetSummaryRow,
+  TransactionType,
 } from '@/src/types/database.types';
+
+function RecentLedgerTypeBadge({
+  isTransfer,
+  type,
+}: {
+  isTransfer: boolean;
+  type: TransactionType;
+}) {
+  if (isTransfer) {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-xs border border-zinc-300 bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium leading-none text-zinc-800">
+        <svg
+          className="h-3 w-3 shrink-0 text-zinc-700"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.75}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M8 7h12m0 0-3.5-3.5M20 7l-3.5 3.5" />
+          <path d="M16 17H4m0 0 3.5 3.5M4 17l3.5-3.5" />
+        </svg>
+        <span>Transfer</span>
+      </span>
+    );
+  }
+
+  if (type === 'income') {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-xs border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium leading-none text-emerald-900">
+        <svg
+          className="h-3 w-3 shrink-0 text-emerald-800"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.75}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M7 17 17 7" />
+          <path d="M8 7h9v9" />
+        </svg>
+        <span>Income</span>
+      </span>
+    );
+  }
+
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-xs border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[11px] font-medium leading-none text-zinc-800">
+      <svg
+        className="h-3 w-3 shrink-0 text-zinc-600"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.75}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M17 7 7 17" />
+        <path d="M16 17H7V8" />
+      </svg>
+      <span>Expense</span>
+    </span>
+  );
+}
 
 type DashboardSearchParams = Promise<{
   month?: string | string[];
@@ -42,16 +112,19 @@ function DashboardSkeleton() {
         activePage="dashboard"
         showSignOut={false}
         rightSlot={
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-36 animate-pulse rounded-sm bg-zinc-200" />
-            <div className="h-8 w-24 animate-pulse rounded-sm bg-zinc-200" />
-          </div>
+          <div className="h-9 w-28 animate-pulse rounded-sm bg-zinc-200" />
         }
       />
 
       <main className="mx-auto max-w-6xl space-y-10 px-4 py-8 sm:px-6">
         <div className="space-y-4">
-          <div className="h-7 w-40 animate-pulse rounded-sm bg-zinc-200" />
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="space-y-2">
+              <div className="h-7 w-28 animate-pulse rounded-sm bg-zinc-200" />
+              <div className="h-4 w-48 animate-pulse rounded-sm bg-zinc-100" />
+            </div>
+            <div className="h-9 w-56 animate-pulse rounded-sm bg-zinc-200" />
+          </div>
           <div className="grid grid-cols-1 border-y border-zinc-200 sm:grid-cols-3 lg:grid-cols-[minmax(0,1.45fr)_repeat(3,minmax(0,1fr))]">
             <div className="space-y-2 border-b border-zinc-200 py-5 sm:col-span-3 lg:col-span-1 lg:border-b-0 lg:border-r lg:py-6 lg:pr-6">
               <div className="h-3.5 w-20 animate-pulse rounded-sm bg-zinc-200" />
@@ -217,12 +290,45 @@ async function DashboardContent({
   const categoryById = new Map(categories.map((cat) => [cat.id, cat]));
   const walletNameById = new Map(wallets.map((w) => [w.id, w.name]));
 
-  const missingWalletIds = Array.from(
+  const transferGroupIds = Array.from(
     new Set(
       recentTransactions
-        .map((tx) => tx.account_id)
-        .filter((accountId) => !walletNameById.has(accountId))
+        .map((tx) => tx.transfer_group_id)
+        .filter((id): id is string => typeof id === 'string')
     )
+  );
+
+  const transferLegsByGroup = new Map<
+    string,
+    Array<{ id: string; account_id: string }>
+  >();
+
+  if (transferGroupIds.length > 0 && !recentTxResult.error) {
+    const { data: transferLegs } = await supabase
+      .from('transactions')
+      .select('id, account_id, transfer_group_id')
+      .eq('user_id', userId)
+      .in('transfer_group_id', transferGroupIds);
+
+    for (const leg of transferLegs ?? []) {
+      if (!leg.transfer_group_id) continue;
+      const existing = transferLegsByGroup.get(leg.transfer_group_id) ?? [];
+      existing.push({ id: leg.id, account_id: leg.account_id });
+      transferLegsByGroup.set(leg.transfer_group_id, existing);
+    }
+  }
+
+  const referencedWalletIds = new Set<string>(
+    recentTransactions.map((tx) => tx.account_id)
+  );
+  for (const legs of transferLegsByGroup.values()) {
+    for (const leg of legs) {
+      referencedWalletIds.add(leg.account_id);
+    }
+  }
+
+  const missingWalletIds = Array.from(referencedWalletIds).filter(
+    (accountId) => !walletNameById.has(accountId)
   );
 
   if (!walletsResult.error && missingWalletIds.length > 0) {
@@ -301,77 +407,11 @@ async function DashboardContent({
         activePage="dashboard"
         month={selectedMonth}
         rightSlot={
-          <>
-            <div className="flex max-w-full min-w-0 items-center rounded-sm border border-zinc-300 bg-white">
-              <Link
-                href={`/dashboard?month=${prevMonth}`}
-                aria-label={`Previous month (${formatMonthDisplay(prevMonth, 'long')})`}
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-l-sm border-r border-zinc-200 text-zinc-600 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-              >
-                <svg
-                  className="h-3.5 w-3.5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={1.75}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="m15 18-6-6 6-6" />
-                </svg>
-              </Link>
-
-              <form
-                key={selectedMonth}
-                method="GET"
-                action="/dashboard"
-                className="flex min-w-0 items-center"
-              >
-                <label htmlFor="dashboard-month-input" className="sr-only">
-                  Select month
-                </label>
-                <input
-                  id="dashboard-month-input"
-                  type="month"
-                  name="month"
-                  defaultValue={selectedMonth}
-                  className="h-8 w-[7.75rem] min-w-0 bg-transparent px-2 text-xs font-medium tabular-nums text-zinc-900 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 sm:w-auto"
-                />
-                <button
-                  type="submit"
-                  className="h-8 shrink-0 border-l border-zinc-200 px-2.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-                >
-                  Go
-                </button>
-              </form>
-
-              <Link
-                href={`/dashboard?month=${nextMonth}`}
-                aria-label={`Next month (${formatMonthDisplay(nextMonth, 'long')})`}
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-r-sm border-l border-zinc-200 text-zinc-600 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-              >
-                <svg
-                  className="h-3.5 w-3.5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={1.75}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="m9 18 6-6-6-6" />
-                </svg>
-              </Link>
-            </div>
-
-            <QuickAddModal
-              wallets={modalWallets}
-              categories={modalCategories}
-              currencyCode={currencyCode}
-            />
-          </>
+          <QuickAddModal
+            wallets={modalWallets}
+            categories={modalCategories}
+            currencyCode={currencyCode}
+          />
         }
       />
 
@@ -400,16 +440,82 @@ async function DashboardContent({
 
         {/* Page title & Net Worth summary band */}
         <section aria-labelledby="overview-heading">
-          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-            <h1
-              id="overview-heading"
-              className="text-2xl font-semibold tracking-tight text-zinc-950"
-            >
-              Overview
-            </h1>
-            <p className="text-sm text-zinc-600">
-              {selectedMonthLabel} · {timeZone}
-            </p>
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
+            <div className="min-w-0">
+              <h1
+                id="overview-heading"
+                className="text-2xl font-semibold tracking-tight text-zinc-950"
+              >
+                Overview
+              </h1>
+              <p className="mt-1 text-sm text-zinc-600">
+                {selectedMonthLabel} · {timeZone}
+              </p>
+            </div>
+
+            <div className="flex max-w-full min-w-0 items-center rounded-sm border border-zinc-300 bg-white">
+              <Link
+                href={`/dashboard?month=${prevMonth}`}
+                aria-label={`Previous month (${formatMonthDisplay(prevMonth, 'long')})`}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-l-sm border-r border-zinc-200 text-zinc-600 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+              >
+                <svg
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.75}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m15 18-6-6 6-6" />
+                </svg>
+              </Link>
+
+              <form
+                key={selectedMonth}
+                method="GET"
+                action="/dashboard"
+                className="flex min-w-0 items-center"
+              >
+                <label htmlFor="dashboard-month-input" className="sr-only">
+                  Select month
+                </label>
+                <input
+                  id="dashboard-month-input"
+                  type="month"
+                  name="month"
+                  defaultValue={selectedMonth}
+                  className="h-9 w-[9.5rem] min-w-0 bg-transparent px-2.5 text-base font-medium tabular-nums text-zinc-900 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 sm:w-auto sm:text-sm"
+                />
+                <button
+                  type="submit"
+                  className="h-9 shrink-0 border-l border-zinc-200 px-3 text-sm font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                >
+                  Go
+                </button>
+              </form>
+
+              <Link
+                href={`/dashboard?month=${nextMonth}`}
+                aria-label={`Next month (${formatMonthDisplay(nextMonth, 'long')})`}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-r-sm border-l border-zinc-200 text-zinc-600 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+              >
+                <svg
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.75}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m9 18 6-6-6-6" />
+                </svg>
+              </Link>
+            </div>
           </div>
 
           <dl className="grid grid-cols-1 border-y border-zinc-200 sm:grid-cols-3 lg:grid-cols-[minmax(0,1.45fr)_repeat(3,minmax(0,1fr))]">
@@ -553,15 +659,36 @@ async function DashboardContent({
             <div className="border-y border-zinc-200">
               <ul className="divide-y divide-zinc-200">
                 {recentTransactions.map((tx) => {
-                  const isTransfer = tx.transfer_group_id !== null;
+                  const isTransfer =
+                    tx.transfer_group_id !== null || tx.type === 'transfer';
+                  const isInflow = tx.type === 'income';
+                  const isIncome = !isTransfer && tx.type === 'income';
                   const walletName =
                     walletNameById.get(tx.account_id) ?? 'Unknown wallet';
-                  const categoryName = tx.category_id
-                    ? (categoryById.get(tx.category_id)?.name ?? 'Uncategorized')
-                    : isTransfer
-                      ? 'Wallet transfer'
+
+                  let counterpartWalletName: string | null = null;
+                  if (tx.transfer_group_id) {
+                    const legs =
+                      transferLegsByGroup.get(tx.transfer_group_id) ?? [];
+                    const peer = legs.find((leg) => leg.id !== tx.id);
+                    if (peer) {
+                      counterpartWalletName =
+                        walletNameById.get(peer.account_id) ?? null;
+                    }
+                  }
+
+                  const primaryTitle = isTransfer
+                    ? counterpartWalletName
+                      ? isInflow
+                        ? `Transfer from ${counterpartWalletName}`
+                        : `Transfer to ${counterpartWalletName}`
+                      : isInflow
+                        ? 'Transfer in'
+                        : 'Transfer out'
+                    : tx.category_id
+                      ? (categoryById.get(tx.category_id)?.name ??
+                        'Uncategorized')
                       : 'Uncategorized';
-                  const isIncome = tx.type === 'income';
 
                   return (
                     <li
@@ -576,13 +703,12 @@ async function DashboardContent({
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="truncate font-medium text-zinc-950">
-                              {categoryName}
+                              {primaryTitle}
                             </span>
-                            {isTransfer && (
-                              <span className="shrink-0 rounded-xs border border-zinc-200 bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium leading-none text-zinc-700">
-                                Transfer
-                              </span>
-                            )}
+                            <RecentLedgerTypeBadge
+                              isTransfer={isTransfer}
+                              type={tx.type}
+                            />
                             <span className="truncate text-xs text-zinc-600">
                               {walletName}
                             </span>
@@ -595,19 +721,26 @@ async function DashboardContent({
                         </div>
                       </div>
 
-                      <MoneyDisplay
-                        amountMinor={tx.amount_minor}
-                        currencyCode={currencyCode}
-                        signMode={isIncome ? 'inflow' : 'outflow'}
-                        tone={
-                          isTransfer
-                            ? 'muted'
-                            : isIncome
-                              ? 'positive'
-                              : 'default'
-                        }
-                        className="shrink-0 text-right font-semibold"
-                      />
+                      <div className="shrink-0 text-right">
+                        <MoneyDisplay
+                          amountMinor={tx.amount_minor}
+                          currencyCode={currencyCode}
+                          signMode={isInflow ? 'inflow' : 'outflow'}
+                          tone={
+                            isTransfer
+                              ? 'muted'
+                              : isIncome
+                                ? 'positive'
+                                : 'default'
+                          }
+                          className="block font-semibold"
+                        />
+                        {isTransfer && (
+                          <span className="block text-[11px] leading-tight text-zinc-600">
+                            Excluded
+                          </span>
+                        )}
+                      </div>
                     </li>
                   );
                 })}

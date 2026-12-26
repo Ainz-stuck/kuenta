@@ -4,6 +4,7 @@ import {
   BUDGET_STATUS_META,
   BrandMark,
   BudgetStatusBadge,
+  MoneyDisplay,
   WALLET_TYPE_LABELS,
   WalletTypeIcon,
 } from '@/src/components/ui/FinanceChrome';
@@ -269,13 +270,12 @@ export default function HomePage() {
                             {WALLET_TYPE_LABELS[wallet.type]}
                           </span>
                         </div>
-                        <span
-                          className={`shrink-0 text-right font-semibold tabular-nums ${
-                            isNegative ? 'text-rose-700' : 'text-zinc-950'
-                          }`}
-                        >
-                          {formatMoney(wallet.balanceMinor, PREVIEW_CURRENCY)}
-                        </span>
+                        <MoneyDisplay
+                          amountMinor={wallet.balanceMinor}
+                          currencyCode={PREVIEW_CURRENCY}
+                          tone={isNegative ? 'negative' : 'default'}
+                          className="shrink-0 text-right font-semibold"
+                        />
                       </li>
                     );
                   })}

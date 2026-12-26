@@ -97,12 +97,12 @@ function LedgerSkeleton() {
         </div>
 
         <div className="mt-6 grid grid-cols-1 gap-3 border-y border-zinc-200 bg-zinc-50/70 px-4 py-4 sm:grid-cols-2 sm:px-5 lg:grid-cols-12">
-          {Array.from({ length: 6 }).map((_, idx) => (
-            <div
-              key={idx}
-              className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-2"
-            />
-          ))}
+          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-2" />
+          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-2" />
+          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-2" />
+          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-2" />
+          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-3" />
+          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-1" />
         </div>
 
         <div
@@ -388,34 +388,74 @@ async function LedgerWorkspace({
             <h1 className="text-2xl font-semibold tracking-tight text-zinc-950">
               Ledger
             </h1>
-            <p className="mt-1 text-sm text-zinc-600 tabular-nums">
-              {month ? `${formatMonthDisplay(month, 'long')} · ` : 'All periods · '}
-              {totalCount === 1 ? '1 entry' : `${totalCount} entries`}
-              {` · ${timeZone}`}
-            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-600 tabular-nums">
+              <p>
+                {month ? `${formatMonthDisplay(month, 'long')} · ` : 'All periods · '}
+                {totalCount === 1 ? '1 entry' : `${totalCount} entries`}
+                {` · ${timeZone}`}
+              </p>
+              {hasActiveFilters && (
+                <>
+                  <span aria-hidden="true" className="text-zinc-300">
+                    ·
+                  </span>
+                  <Link
+                    href="/transactions"
+                    className="rounded-xs font-medium text-emerald-900 underline decoration-emerald-800/40 underline-offset-2 transition-colors duration-150 hover:text-emerald-800 hover:decoration-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                  >
+                    Clear filters
+                  </Link>
+                </>
+              )}
+            </div>
           </div>
 
-          <a
-            href={exportHref}
-            download
-            className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-sm border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-900 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-          >
-            <svg
-              className="h-4 w-4 shrink-0 text-zinc-600"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.75}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+          {totalCount === 0 ? (
+            <span
+              aria-disabled="true"
+              className="inline-flex shrink-0 cursor-not-allowed items-center gap-2 whitespace-nowrap rounded-sm border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-sm font-medium text-zinc-400"
             >
-              <path d="M12 3v12" />
-              <path d="m7 10 5 5 5-5" />
-              <path d="M4 19h16" />
-            </svg>
-            <span>Export CSV</span>
-          </a>
+              <svg
+                className="h-4 w-4 shrink-0 text-zinc-400"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.75}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 3v12" />
+                <path d="m7 10 5 5 5-5" />
+                <path d="M4 19h16" />
+              </svg>
+              <span>Export CSV</span>
+            </span>
+          ) : (
+            <a
+              href={exportHref}
+              download
+              className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-sm border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-900 tabular-nums transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+            >
+              <svg
+                className="h-4 w-4 shrink-0 text-zinc-600"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.75}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 3v12" />
+                <path d="m7 10 5 5 5-5" />
+                <path d="M4 19h16" />
+              </svg>
+              <span>
+                {hasActiveFilters ? `Export CSV (${totalCount})` : 'Export CSV'}
+              </span>
+            </a>
+          )}
         </div>
 
         {/* Flat hairline filter bar */}
@@ -439,7 +479,7 @@ async function LedgerWorkspace({
                 name="month"
                 type="month"
                 defaultValue={month}
-                className="mt-1 block h-9 w-full min-w-0 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-sm text-zinc-950 tabular-nums focus:border-emerald-800 focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                className="mt-1 block h-9 w-full min-w-0 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-base text-zinc-950 tabular-nums sm:text-sm focus:border-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
               />
             </div>
 
@@ -454,7 +494,7 @@ async function LedgerWorkspace({
                 id="filter-wallet"
                 name="accountId"
                 defaultValue={accountId}
-                className="mt-1 block h-9 w-full min-w-0 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-sm text-zinc-950 focus:border-emerald-800 focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                className="mt-1 block h-9 w-full min-w-0 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-base text-zinc-950 sm:text-sm focus:border-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
               >
                 <option value="">All wallets</option>
                 {allWallets.map((wallet) => (
@@ -477,7 +517,7 @@ async function LedgerWorkspace({
                 id="filter-category"
                 name="categoryId"
                 defaultValue={categoryId}
-                className="mt-1 block h-9 w-full min-w-0 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-sm text-zinc-950 focus:border-emerald-800 focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                className="mt-1 block h-9 w-full min-w-0 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-base text-zinc-950 sm:text-sm focus:border-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
               >
                 <option value="">All categories</option>
                 {expenseCategories.length > 0 && (
@@ -512,7 +552,7 @@ async function LedgerWorkspace({
                 id="filter-type"
                 name="type"
                 defaultValue={typeFilter}
-                className="mt-1 block h-9 w-full min-w-0 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-sm text-zinc-950 focus:border-emerald-800 focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                className="mt-1 block h-9 w-full min-w-0 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-base text-zinc-950 sm:text-sm focus:border-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
               >
                 <option value="">All types</option>
                 <option value="expense">Expense</option>
@@ -521,7 +561,7 @@ async function LedgerWorkspace({
               </select>
             </div>
 
-            <div className="min-w-0 sm:col-span-2 lg:col-span-2">
+            <div className="min-w-0 lg:col-span-3">
               <label
                 htmlFor="filter-q"
                 className="block text-xs font-medium text-zinc-700"
@@ -534,25 +574,17 @@ async function LedgerWorkspace({
                 type="search"
                 defaultValue={q}
                 placeholder="Search notes…"
-                className="mt-1 block h-9 w-full min-w-0 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-sm text-zinc-950 placeholder:text-zinc-500 focus:border-emerald-800 focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                className="mt-1 block h-9 w-full min-w-0 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-base text-zinc-950 placeholder:text-zinc-500 sm:text-sm focus:border-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
               />
             </div>
 
-            <div className="flex min-w-0 items-end gap-2 sm:col-span-2 lg:col-span-2">
+            <div className="flex min-w-0 items-end lg:col-span-1">
               <button
                 type="submit"
-                className="inline-flex h-9 flex-1 items-center justify-center whitespace-nowrap rounded-sm bg-emerald-900 px-3 py-1.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                className="inline-flex h-9 w-full items-center justify-center whitespace-nowrap rounded-sm bg-emerald-900 px-2.5 py-1.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
               >
                 Filter
               </button>
-              {hasActiveFilters && (
-                <Link
-                  href="/transactions"
-                  className="inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-sm border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-                >
-                  Clear
-                </Link>
-              )}
             </div>
           </div>
         </form>

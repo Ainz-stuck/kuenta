@@ -108,6 +108,7 @@ export function AuthForm({ mode }: AuthFormProps) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (isSubmitting) return
 
     const trimmedEmail = email.trim()
     const nextEmailError = validateEmail(email)
@@ -231,6 +232,10 @@ export function AuthForm({ mode }: AuthFormProps) {
               setEmailError(null)
               setPasswordError(null)
               setConfirmedEmail('')
+              setEmail('')
+              requestAnimationFrame(() => {
+                emailInputRef.current?.focus()
+              })
             }}
             className="inline-flex h-11 items-center justify-center rounded-sm border border-zinc-300 bg-white px-4 text-sm font-medium text-zinc-950 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
           >
@@ -317,7 +322,7 @@ export function AuthForm({ mode }: AuthFormProps) {
           placeholder="you@example.com"
           aria-invalid={emailError ? true : undefined}
           aria-describedby={emailDescribedBy}
-          className={`block h-11 w-full rounded-sm border bg-white px-3 text-base text-zinc-950 caret-emerald-900 placeholder:text-zinc-500 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm ${
+          className={`block h-11 w-full rounded-sm border bg-white px-3 text-base text-zinc-950 placeholder:text-zinc-500 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm ${
             emailError
               ? 'border-red-600 hover:border-red-700'
               : 'border-zinc-300 hover:border-zinc-400'
@@ -326,6 +331,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         {emailError ? (
           <p
             id={emailErrorId}
+            role="alert"
             className="text-xs font-medium leading-5 text-red-700"
           >
             {emailError}
@@ -365,7 +371,7 @@ export function AuthForm({ mode }: AuthFormProps) {
             placeholder={isSignup ? 'Minimum 8 characters' : 'Enter your password'}
             aria-invalid={passwordError ? true : undefined}
             aria-describedby={passwordDescribedBy}
-            className={`block h-11 w-full rounded-sm border bg-white pl-3 pr-24 text-base text-zinc-950 caret-emerald-900 placeholder:text-zinc-500 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm ${
+            className={`block h-11 w-full rounded-sm border bg-white pl-3 pr-24 text-base text-zinc-950 placeholder:text-zinc-500 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm ${
               passwordError
                 ? 'border-red-600 hover:border-red-700'
                 : 'border-zinc-300 hover:border-zinc-400'
@@ -424,6 +430,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         {passwordError ? (
           <p
             id={passwordErrorId}
+            role="alert"
             className="text-xs font-medium leading-5 text-red-700"
           >
             {passwordError}

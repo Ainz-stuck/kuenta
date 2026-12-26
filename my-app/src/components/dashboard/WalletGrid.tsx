@@ -281,7 +281,7 @@ export function WalletGrid({
                 }}
                 disabled={isPending}
                 placeholder="e.g. GCash, BPI Savings"
-                className="w-full rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-sm text-zinc-950 placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100"
+                className="w-full rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-base text-zinc-950 placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100 sm:text-sm"
               />
             </div>
 
@@ -301,7 +301,7 @@ export function WalletGrid({
                   if (formError) setFormError(null);
                 }}
                 disabled={isPending}
-                className="w-full rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-sm text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100"
+                className="w-full rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-base text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100 sm:text-sm"
               >
                 {WALLET_TYPE_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -330,7 +330,7 @@ export function WalletGrid({
                 }}
                 disabled={isPending}
                 placeholder={newType === 'credit_card' ? '-8320.25' : '0.00'}
-                className="w-full rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-right text-sm tabular-nums text-zinc-950 placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100"
+                className="w-full rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-right text-base tabular-nums text-zinc-950 placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100 sm:text-sm"
               />
             </div>
           </div>
@@ -441,12 +441,12 @@ export function WalletGrid({
                           }}
                           disabled={isRowBusy}
                           autoFocus
-                          className="min-w-0 flex-1 rounded-sm border border-zinc-300 bg-white px-2.5 py-1 text-sm text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100 sm:max-w-52"
+                          className="min-w-0 flex-1 rounded-sm border border-zinc-300 bg-white px-2.5 py-1 text-base text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100 sm:max-w-52 sm:text-sm"
                         />
                         <button
                           type="submit"
                           disabled={isRowBusy}
-                          className="rounded-sm bg-emerald-900 px-2.5 py-1 text-xs font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
+                          className="min-h-9 rounded-sm bg-emerald-900 px-2.5 py-1.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:py-1"
                         >
                           {isRowBusy ? 'Saving...' : 'Save'}
                         </button>
@@ -454,7 +454,7 @@ export function WalletGrid({
                           type="button"
                           onClick={cancelRename}
                           disabled={isRowBusy}
-                          className="rounded-sm border border-zinc-300 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
+                          className="min-h-9 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
                         >
                           Cancel
                         </button>
@@ -495,7 +495,7 @@ export function WalletGrid({
                               type="button"
                               onClick={() => handleArchiveConfirm(wallet.id)}
                               disabled={isRowBusy}
-                              className="rounded-sm border border-red-300 bg-red-50 px-2 py-1 text-xs font-medium text-red-900 transition-colors duration-150 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
+                              className="min-h-9 rounded-sm border border-red-300 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-900 transition-colors duration-150 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
                             >
                               {isRowBusy ? 'Archiving...' : 'Confirm archive'}
                             </button>
@@ -503,7 +503,7 @@ export function WalletGrid({
                               type="button"
                               onClick={() => setConfirmArchiveId(null)}
                               disabled={isRowBusy}
-                              className="rounded-sm border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
+                              className="min-h-9 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
                             >
                               Cancel
                             </button>
@@ -514,7 +514,7 @@ export function WalletGrid({
                               type="button"
                               onClick={() => startRename(wallet)}
                               disabled={isPending}
-                              className="rounded-sm px-2 py-1 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
+                              className="min-h-9 rounded-sm px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
                               aria-label={`Rename ${wallet.name}`}
                             >
                               Rename
@@ -527,7 +527,7 @@ export function WalletGrid({
                                 setConfirmArchiveId(wallet.id);
                               }}
                               disabled={isPending}
-                              className="rounded-sm px-2 py-1 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-red-50 hover:text-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
+                              className="min-h-9 rounded-sm px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-red-50 hover:text-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
                               aria-label={`Archive ${wallet.name}`}
                             >
                               Archive
@@ -551,7 +551,7 @@ export function WalletGrid({
               amountMinor={totalMinor}
               currencyCode={currencyCode}
               tone={totalMinor < BigInt(0) ? 'negative' : 'default'}
-              className="text-right text-sm font-semibold"
+              className="text-right text-base font-semibold"
             />
           </div>
         </div>

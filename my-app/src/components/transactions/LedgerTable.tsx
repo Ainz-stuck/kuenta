@@ -1,6 +1,12 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useTransition,
+  type KeyboardEvent,
+} from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -144,10 +150,41 @@ export function LedgerTable({
   clearFiltersHref = '/transactions',
 }: LedgerTableProps) {
   const router = useRouter();
-  const [confirmKey, setConfirmKey] = useState<string | null>(null);
+  const [confirmTxId, setConfirmTxId] = useState<string | null>(null);
+  const [confirmGroupId, setConfirmGroupId] = useState<string | null>(null);
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  function startConfirm(tx: LedgerTransactionItem) {
+    setErrorMessage(null);
+    setConfirmTxId(tx.id);
+    setConfirmGroupId(tx.transfer_group_id);
+  }
+
+  function clearConfirm() {
+    setConfirmTxId(null);
+    setConfirmGroupId(null);
+  }
+
+  function handleConfirmKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Escape' && !isPending) {
+      event.preventDefault();
+      event.stopPropagation();
+      clearConfirm();
+    }
+  }
+
+  useEffect(() => {
+    if (!confirmTxId) return;
+    function onWindowKeyDown(event: globalThis.KeyboardEvent) {
+      if (event.key === 'Escape' && !isPending) {
+        clearConfirm();
+      }
+    }
+    window.addEventListener('keydown', onWindowKeyDown);
+    return () => window.removeEventListener('keydown', onWindowKeyDown);
+  }, [confirmTxId, isPending]);
 
   const dateFormatters = useMemo<DatePartFormatters | null>(() => {
     try {
@@ -193,7 +230,7 @@ export function LedgerTable({
           return;
         }
 
-        setConfirmKey(null);
+        clearConfirm();
         setDeletingKey(null);
         router.refresh();
       } catch {
@@ -306,7 +343,12 @@ export function LedgerTable({
               const isIncome = !isTransfer && tx.type === 'income';
               const isInflow = tx.type === 'income';
               const actionKey = getRowActionKey(tx);
-              const isConfirming = confirmKey === actionKey;
+              const isConfirming = confirmTxId === tx.id;
+              const isLinkedLeg =
+                !isConfirming &&
+                confirmGroupId !== null &&
+                tx.transfer_group_id === confirmGroupId;
+              const isHighlighted = isConfirming || isLinkedLeg;
               const isDeleting = isPending && deletingKey === actionKey;
               const { date, time } = formatDateParts(tx.occurred_at, dateFormatters);
               const formattedAmount = formatMoney(tx.amount_minor, currencyCode);
@@ -325,7 +367,7 @@ export function LedgerTable({
                 <tr
                   key={tx.id}
                   className={`transition-colors duration-150 ${
-                    isConfirming
+                    isHighlighted
                       ? 'bg-red-50/50'
                       : 'hover:bg-zinc-50/80'
                   }`}
@@ -384,7 +426,10 @@ export function LedgerTable({
 
                   <td className="whitespace-nowrap px-4 py-3 text-right align-top">
                     {isConfirming ? (
-                      <div className="inline-flex flex-col items-end gap-1.5">
+                      <div
+                        onKeyDown={handleConfirmKeyDown}
+                        className="inline-flex flex-col items-end gap-1.5"
+                      >
                         <span className="text-xs font-medium text-red-800">
                           {tx.transfer_group_id
                             ? 'Removes both transfer legs'
@@ -402,21 +447,22 @@ export function LedgerTable({
                           <button
                             type="button"
                             disabled={isPending}
-                            onClick={() => setConfirmKey(null)}
+                            onClick={clearConfirm}
                             className="rounded-sm border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
                           >
                             Cancel
                           </button>
                         </div>
                       </div>
+                    ) : isLinkedLeg ? (
+                      <span className="inline-block py-1 text-xs font-medium text-red-800/80">
+                        Linked leg
+                      </span>
                     ) : (
                       <button
                         type="button"
                         disabled={isPending}
-                        onClick={() => {
-                          setErrorMessage(null);
-                          setConfirmKey(actionKey);
-                        }}
+                        onClick={() => startConfirm(tx)}
                         aria-label={
                           tx.transfer_group_id
                             ? `Delete paired transfer of ${formattedAmount}`
@@ -459,7 +505,12 @@ export function LedgerTable({
           const isIncome = !isTransfer && tx.type === 'income';
           const isInflow = tx.type === 'income';
           const actionKey = getRowActionKey(tx);
-          const isConfirming = confirmKey === actionKey;
+          const isConfirming = confirmTxId === tx.id;
+          const isLinkedLeg =
+            !isConfirming &&
+            confirmGroupId !== null &&
+            tx.transfer_group_id === confirmGroupId;
+          const isHighlighted = isConfirming || isLinkedLeg;
           const isDeleting = isPending && deletingKey === actionKey;
           const { date, time } = formatDateParts(tx.occurred_at, dateFormatters);
           const formattedAmount = formatMoney(tx.amount_minor, currencyCode);
@@ -478,19 +529,14 @@ export function LedgerTable({
             <li
               key={tx.id}
               className={`min-w-0 px-3 py-3 transition-colors duration-150 ${
-                isConfirming ? 'bg-red-50/50' : 'bg-white'
+                isHighlighted ? 'bg-red-50/50' : 'bg-white'
               }`}
             >
-              {/* Line 1: primary label + type cue + right-aligned tabular amount */}
-              <div className="flex min-w-0 items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                    <span className="min-w-0 max-w-full truncate text-sm font-medium text-zinc-950">
-                      {primaryTitle}
-                    </span>
-                    <TypeBadge isTransfer={isTransfer} type={tx.type} />
-                  </div>
-                </div>
+              {/* Line 1: primary label + right-aligned tabular amount */}
+              <div className="flex min-w-0 items-baseline justify-between gap-3">
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-zinc-950">
+                  {primaryTitle}
+                </span>
                 <MoneyDisplay
                   amountMinor={tx.amount_minor}
                   currencyCode={currencyCode}
@@ -500,21 +546,24 @@ export function LedgerTable({
                 />
               </div>
 
-              {/* Line 2: wallet, timestamp, note/exclusion, and inline delete action */}
-              <div className="mt-1.5 flex min-w-0 items-end justify-between gap-3">
+              {/* Line 2: type cue, wallet, timestamp, note/exclusion, and inline delete action */}
+              <div className="mt-1.5 flex min-w-0 items-start justify-between gap-3">
                 <div className="min-w-0 flex-1 text-xs text-zinc-600">
-                  <p className="truncate">
-                    <span className="font-medium text-zinc-800">
-                      {tx.account_name}
-                    </span>
-                    <span aria-hidden="true"> · </span>
-                    <span className="tabular-nums">
-                      {date}
-                      {time ? `, ${time}` : ''}
-                    </span>
-                  </p>
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <TypeBadge isTransfer={isTransfer} type={tx.type} />
+                    <p className="min-w-0 truncate">
+                      <span className="font-medium text-zinc-800">
+                        {tx.account_name}
+                      </span>
+                      <span aria-hidden="true"> · </span>
+                      <span className="tabular-nums">
+                        {date}
+                        {time ? `, ${time}` : ''}
+                      </span>
+                    </p>
+                  </div>
                   {tx.note && (
-                    <p className="mt-0.5 break-words text-zinc-600">
+                    <p className="mt-1 break-words text-zinc-600">
                       {tx.note}
                     </p>
                   )}
@@ -525,28 +574,34 @@ export function LedgerTable({
                   )}
                 </div>
 
-                {!isConfirming && (
-                  <button
-                    type="button"
-                    disabled={isPending}
-                    onClick={() => {
-                      setErrorMessage(null);
-                      setConfirmKey(actionKey);
-                    }}
-                    aria-label={
-                      tx.transfer_group_id
-                        ? `Delete paired transfer of ${formattedAmount}`
-                        : `Delete ${primaryTitle} of ${formattedAmount}`
-                    }
-                    className="shrink-0 rounded-sm px-2 py-1 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-                  >
-                    Delete
-                  </button>
+                {isLinkedLeg ? (
+                  <span className="shrink-0 py-0.5 text-xs font-medium text-red-800/80">
+                    Linked leg
+                  </span>
+                ) : (
+                  !isConfirming && (
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() => startConfirm(tx)}
+                      aria-label={
+                        tx.transfer_group_id
+                          ? `Delete paired transfer of ${formattedAmount}`
+                          : `Delete ${primaryTitle} of ${formattedAmount}`
+                      }
+                      className="shrink-0 rounded-sm px-2 py-1 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                    >
+                      Delete
+                    </button>
+                  )
                 )}
               </div>
 
               {isConfirming && (
-                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-red-200/80 pt-2">
+                <div
+                  onKeyDown={handleConfirmKeyDown}
+                  className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-red-200/80 pt-2"
+                >
                   <span className="text-xs font-medium text-red-800">
                     {tx.transfer_group_id
                       ? 'Removes both transfer legs'
@@ -564,7 +619,7 @@ export function LedgerTable({
                     <button
                       type="button"
                       disabled={isPending}
-                      onClick={() => setConfirmKey(null)}
+                      onClick={clearConfirm}
                       className="rounded-sm border border-zinc-300 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
                     >
                       Cancel

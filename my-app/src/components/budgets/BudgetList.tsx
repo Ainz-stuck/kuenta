@@ -39,6 +39,7 @@ export function BudgetList({
 }: BudgetListProps): React.JSX.Element {
   const router = useRouter();
   const idPrefix = useId();
+  const formSectionRef = useRef<HTMLElement>(null);
   const limitInputRef = useRef<HTMLInputElement>(null);
 
   const expenseCategories = useMemo(
@@ -108,6 +109,7 @@ export function BudgetList({
     setActionError(null);
 
     requestAnimationFrame(() => {
+      formSectionRef.current?.scrollIntoView({ block: 'nearest' });
       limitInputRef.current?.focus();
       limitInputRef.current?.select();
     });
@@ -189,6 +191,9 @@ export function BudgetList({
         }
 
         setEditingCategoryId(null);
+        if (!isUpdatingExisting) {
+          setSelectedCategoryId('');
+        }
         setLimitInput('');
         setThresholdInput('80');
         router.refresh();
@@ -243,6 +248,7 @@ export function BudgetList({
     <div className="space-y-6">
       {!compact ? (
         <section
+          ref={formSectionRef}
           aria-labelledby={`${idPrefix}-form-heading`}
           className="border-y border-zinc-200 bg-zinc-50/60 px-4 py-4 sm:px-5"
         >
@@ -262,7 +268,17 @@ export function BudgetList({
               setting a monthly budget.
             </p>
           ) : (
-            <form onSubmit={handleSaveBudget} noValidate className="space-y-3">
+            <form
+              onSubmit={handleSaveBudget}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && isEditing && !isSaving) {
+                  event.preventDefault();
+                  handleCancelEdit();
+                }
+              }}
+              noValidate
+              className="space-y-3"
+            >
               {formError ? (
                 <div
                   role="alert"
@@ -286,7 +302,7 @@ export function BudgetList({
                     disabled={isSaving}
                     value={activeCategoryId}
                     onChange={(event) => handleCategoryChange(event.target.value)}
-                    className="w-full rounded-sm border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100"
+                    className="w-full rounded-sm border border-zinc-300 bg-white px-3 py-2 text-base text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100 sm:text-sm"
                   >
                     {expenseCategories.map((category) => {
                       const exists = budgetedCategoryIds.has(category.id);
@@ -326,7 +342,7 @@ export function BudgetList({
                     aria-describedby={
                       limitError ? `${limitFieldId}-error` : `${limitFieldId}-hint`
                     }
-                    className={`w-full rounded-sm border bg-white px-3 py-2 text-right text-sm tabular-nums text-zinc-950 placeholder:text-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100 ${
+                    className={`w-full rounded-sm border bg-white px-3 py-2 text-right text-base tabular-nums text-zinc-950 placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100 sm:text-sm ${
                       limitError ? 'border-red-600' : 'border-zinc-300'
                     }`}
                   />
@@ -356,7 +372,7 @@ export function BudgetList({
                     aria-describedby={
                       thresholdError ? `${thresholdFieldId}-error` : undefined
                     }
-                    className={`w-full rounded-sm border bg-white px-3 py-2 text-right text-sm tabular-nums text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100 ${
+                    className={`w-full rounded-sm border bg-white px-3 py-2 text-right text-base tabular-nums text-zinc-950 placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100 sm:text-sm ${
                       thresholdError ? 'border-red-600' : 'border-zinc-300'
                     }`}
                   />
@@ -468,6 +484,12 @@ export function BudgetList({
             return (
               <li
                 key={budget.budget_id}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape' && isRowConfirming && !isBusy) {
+                    event.preventDefault();
+                    setConfirmDeleteId(null);
+                  }
+                }}
                 className={`py-3.5 transition-colors duration-150 ${
                   compact ? 'px-0' : 'px-2 sm:px-3'
                 } ${
@@ -495,7 +517,7 @@ export function BudgetList({
                       ) : null}
                     </div>
 
-                    <div className="flex items-baseline gap-3 text-right tabular-nums">
+                    <div className="ml-auto flex items-baseline gap-3 text-right tabular-nums">
                       <div className="text-sm">
                         <MoneyDisplay
                           amountMinor={budget.spent_minor}
@@ -583,12 +605,14 @@ export function BudgetList({
                         className={`h-full rounded-xs transition-[width] duration-200 motion-reduce:transition-none ${meta.barClass}`}
                         style={{ width: `${fillWidthPct}%` }}
                       />
-                      <span
-                        aria-hidden="true"
-                        title={`Alert threshold: ${thresholdPct}%`}
-                        className="pointer-events-none absolute -top-1 -bottom-1 w-0.5 -translate-x-1/2 bg-zinc-700"
-                        style={{ left: `${thresholdPct}%` }}
-                      />
+                      {!(thresholdPct === 100 && status === 'exceeded') ? (
+                        <span
+                          aria-hidden="true"
+                          title={`Alert threshold: ${thresholdPct}%`}
+                          className="pointer-events-none absolute -top-1 -bottom-1 w-0.5 -translate-x-1/2 bg-zinc-700"
+                          style={{ left: `${thresholdPct}%` }}
+                        />
+                      ) : null}
                       {status === 'exceeded' ? (
                         <span
                           aria-hidden="true"
