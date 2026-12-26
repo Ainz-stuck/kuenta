@@ -1,0 +1,430 @@
+-- rls_audit.sql
+-- Reproducible, self-cleaning two-user RLS, signup trigger, and RPC security audit.
+-- Wrapped in BEGIN ... ROLLBACK so zero test data persists in the database.
+
+BEGIN;
+
+DO $$
+DECLARE
+  v_user_a uuid := gen_random_uuid();
+  v_user_b uuid := gen_random_uuid();
+  v_a_cash_id uuid;
+  v_a_gcash_id uuid;
+  v_b_cash_id uuid;
+  v_a_cat_id uuid;
+  v_a_expense_id uuid;
+  v_a_transfer_group_id uuid;
+  v_a_budget_id uuid;
+  v_count int;
+  v_row_count int;
+  v_currency text;
+  v_timezone text;
+  v_cash_balance bigint;
+  v_gcash_balance bigint;
+  v_spent_minor bigint;
+  v_remaining_minor bigint;
+  v_percent_used numeric;
+  v_blocked boolean;
+BEGIN
+  ---------------------------------------------------------------------------
+  -- 1. Signup Trigger Verification (User A & User B)
+  ---------------------------------------------------------------------------
+  INSERT INTO auth.users (
+    instance_id,
+    id,
+    aud,
+    role,
+    email,
+    encrypted_password,
+    email_confirmed_at,
+    raw_app_meta_data,
+    raw_user_meta_data,
+    created_at,
+    updated_at
+  )
+  VALUES
+    (
+      '00000000-0000-0000-0000-000000000000',
+      v_user_a,
+      'authenticated',
+      'authenticated',
+      'rls-audit-a-' || v_user_a::text || '@example.invalid',
+      '',
+      NOW(),
+      '{"provider":"email","providers":["email"]}'::jsonb,
+      '{}'::jsonb,
+      NOW(),
+      NOW()
+    ),
+    (
+      '00000000-0000-0000-0000-000000000000',
+      v_user_b,
+      'authenticated',
+      'authenticated',
+      'rls-audit-b-' || v_user_b::text || '@example.invalid',
+      '',
+      NOW(),
+      '{"provider":"email","providers":["email"]}'::jsonb,
+      '{}'::jsonb,
+      NOW(),
+      NOW()
+    );
+
+  -- Assert User A auto-provisioned profile (PHP, Asia/Manila)
+  SELECT trim(currency_code), timezone
+  INTO v_currency, v_timezone
+  FROM public.profiles
+  WHERE id = v_user_a;
+
+  IF NOT FOUND OR v_currency <> 'PHP' OR v_timezone <> 'Asia/Manila' THEN
+    RAISE EXCEPTION 'FAIL [1a]: User A profile not auto-provisioned with PHP/Asia/Manila (got %, %)', v_currency, v_timezone;
+  END IF;
+
+  -- Assert User B auto-provisioned profile (PHP, Asia/Manila)
+  SELECT trim(currency_code), timezone
+  INTO v_currency, v_timezone
+  FROM public.profiles
+  WHERE id = v_user_b;
+
+  IF NOT FOUND OR v_currency <> 'PHP' OR v_timezone <> 'Asia/Manila' THEN
+    RAISE EXCEPTION 'FAIL [1b]: User B profile not auto-provisioned with PHP/Asia/Manila (got %, %)', v_currency, v_timezone;
+  END IF;
+
+  -- Assert default "Cash" wallet created for both users
+  SELECT id
+  INTO v_a_cash_id
+  FROM public.accounts
+  WHERE user_id = v_user_a
+    AND name = 'Cash'
+    AND type = 'cash'::public.account_type
+    AND initial_balance_minor = 0
+    AND is_archived = FALSE;
+
+  IF v_a_cash_id IS NULL THEN
+    RAISE EXCEPTION 'FAIL [1c]: User A default Cash wallet was not auto-provisioned';
+  END IF;
+
+  SELECT id
+  INTO v_b_cash_id
+  FROM public.accounts
+  WHERE user_id = v_user_b
+    AND name = 'Cash'
+    AND type = 'cash'::public.account_type
+    AND initial_balance_minor = 0
+    AND is_archived = FALSE;
+
+  IF v_b_cash_id IS NULL THEN
+    RAISE EXCEPTION 'FAIL [1d]: User B default Cash wallet was not auto-provisioned';
+  END IF;
+
+  ---------------------------------------------------------------------------
+  -- 2. Impersonate User A: Create Wallet, Category, Expense, Transfer, Budget
+  ---------------------------------------------------------------------------
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('request.jwt.claim.sub', v_user_a::text, true);
+  PERFORM set_config(
+    'request.jwt.claims',
+    jsonb_build_object('sub', v_user_a::text, 'role', 'authenticated')::text,
+    true
+  );
+
+  IF auth.uid() IS DISTINCT FROM v_user_a THEN
+    RAISE EXCEPTION 'FAIL [2a]: Impersonation of User A failed (auth.uid() = %)', auth.uid();
+  END IF;
+
+  -- Create GCash wallet with PHP 5,000.00 (500000 minor) opening balance
+  INSERT INTO public.accounts (user_id, name, type, initial_balance_minor)
+  VALUES (v_user_a, 'GCash', 'e_wallet'::public.account_type, 500000)
+  RETURNING id INTO v_a_gcash_id;
+
+  -- Create custom expense category
+  INSERT INTO public.categories (user_id, name, type, icon, color)
+  VALUES (v_user_a, 'Audit Coffee', 'expense'::public.category_type, 'tag', '#059669')
+  RETURNING id INTO v_a_cat_id;
+
+  -- Create PHP 1,250.00 (125000 minor) expense in 2026-04 (Asia/Manila)
+  INSERT INTO public.transactions (
+    user_id, account_id, category_id, type, amount_minor, occurred_at, note
+  )
+  VALUES (
+    v_user_a,
+    v_a_gcash_id,
+    v_a_cat_id,
+    'expense'::public.transaction_type,
+    125000,
+    TIMESTAMPTZ '2026-04-15 04:00:00+00',
+    'Audit expense'
+  )
+  RETURNING id INTO v_a_expense_id;
+
+  -- Create atomic PHP 1,000.00 (100000 minor) transfer GCash -> Cash in 2026-04
+  v_a_transfer_group_id := public.create_transfer(
+    v_a_gcash_id,
+    v_a_cash_id,
+    100000,
+    TIMESTAMPTZ '2026-04-15 05:00:00+00',
+    'Audit transfer'
+  );
+
+  IF v_a_transfer_group_id IS NULL THEN
+    RAISE EXCEPTION 'FAIL [2b]: create_transfer returned NULL transfer_group_id';
+  END IF;
+
+  SELECT COUNT(*)
+  INTO v_count
+  FROM public.transactions
+  WHERE transfer_group_id = v_a_transfer_group_id;
+
+  IF v_count <> 2 THEN
+    RAISE EXCEPTION 'FAIL [2c]: Expected 2 transfer legs, found %', v_count;
+  END IF;
+
+  -- Create PHP 2,000.00 (200000 minor) budget for custom category in 2026-04
+  INSERT INTO public.budgets (user_id, category_id, month, limit_minor, alert_threshold_pct)
+  VALUES (v_user_a, v_a_cat_id, '2026-04', 200000, 80)
+  RETURNING id INTO v_a_budget_id;
+
+  -- Verify get_account_balances() for User A
+  SELECT COUNT(*) INTO v_count FROM public.get_account_balances();
+  IF v_count <> 2 THEN
+    RAISE EXCEPTION 'FAIL [2d]: Expected 2 wallets in User A balances, found %', v_count;
+  END IF;
+
+  SELECT balance_minor INTO v_cash_balance
+  FROM public.get_account_balances()
+  WHERE id = v_a_cash_id;
+
+  SELECT balance_minor INTO v_gcash_balance
+  FROM public.get_account_balances()
+  WHERE id = v_a_gcash_id;
+
+  IF v_cash_balance <> 100000 OR v_gcash_balance <> 275000 THEN
+    RAISE EXCEPTION 'FAIL [2e]: Unexpected balances (Cash=%, GCash=%; expected 100000, 275000)', v_cash_balance, v_gcash_balance;
+  END IF;
+
+  -- Verify get_monthly_budget_summary('2026-04') excludes transfer outflow
+  SELECT COUNT(*) INTO v_count FROM public.get_monthly_budget_summary('2026-04');
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'FAIL [2f]: Expected 1 budget summary row for User A, found %', v_count;
+  END IF;
+
+  SELECT spent_minor, remaining_minor, percent_used
+  INTO v_spent_minor, v_remaining_minor, v_percent_used
+  FROM public.get_monthly_budget_summary('2026-04')
+  WHERE budget_id = v_a_budget_id;
+
+  IF v_spent_minor <> 125000 OR v_remaining_minor <> 75000 OR v_percent_used <> 62.50 THEN
+    RAISE EXCEPTION 'FAIL [2g]: Unexpected budget summary (spent=%, remaining=%, pct=%; expected 125000, 75000, 62.50)',
+      v_spent_minor, v_remaining_minor, v_percent_used;
+  END IF;
+
+  ---------------------------------------------------------------------------
+  -- 3. Impersonate User B: Strict Cross-User Isolation & Preset Protection
+  ---------------------------------------------------------------------------
+  RESET ROLE;
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('request.jwt.claim.sub', v_user_b::text, true);
+  PERFORM set_config(
+    'request.jwt.claims',
+    jsonb_build_object('sub', v_user_b::text, 'role', 'authenticated')::text,
+    true
+  );
+
+  IF auth.uid() IS DISTINCT FROM v_user_b THEN
+    RAISE EXCEPTION 'FAIL [3a]: Impersonation of User B failed (auth.uid() = %)', auth.uid();
+  END IF;
+
+  -- 3.1 SELECT isolation: User B must see 0 of User A's rows everywhere
+  SELECT COUNT(*) INTO v_count FROM public.profiles WHERE id = v_user_a;
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [3b]: User B saw % of User A profiles', v_count;
+  END IF;
+
+  SELECT COUNT(*) INTO v_count FROM public.accounts WHERE user_id = v_user_a;
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [3c]: User B saw % of User A accounts', v_count;
+  END IF;
+
+  SELECT COUNT(*) INTO v_count FROM public.categories WHERE user_id = v_user_a;
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [3d]: User B saw % of User A custom categories', v_count;
+  END IF;
+
+  SELECT COUNT(*) INTO v_count FROM public.transactions WHERE user_id = v_user_a;
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [3e]: User B saw % of User A transactions', v_count;
+  END IF;
+
+  SELECT COUNT(*) INTO v_count FROM public.budgets WHERE user_id = v_user_a;
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [3f]: User B saw % of User A budgets', v_count;
+  END IF;
+
+  SELECT COUNT(*) INTO v_count
+  FROM public.get_account_balances()
+  WHERE id IN (v_a_cash_id, v_a_gcash_id);
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [3g]: User B saw % of User A rows via get_account_balances()', v_count;
+  END IF;
+
+  SELECT COUNT(*) INTO v_count FROM public.get_monthly_budget_summary('2026-04');
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [3h]: User B saw % rows via get_monthly_budget_summary()', v_count;
+  END IF;
+
+  -- 3.2 INSERT isolation: forging User A's user_id must raise 42501 (insufficient_privilege)
+  v_blocked := FALSE;
+  BEGIN
+    INSERT INTO public.accounts (user_id, name, type, initial_balance_minor)
+    VALUES (v_user_a, 'Forged Wallet', 'cash'::public.account_type, 0);
+  EXCEPTION WHEN insufficient_privilege THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [3i]: User B inserted an account for User A without 42501';
+  END IF;
+
+  v_blocked := FALSE;
+  BEGIN
+    INSERT INTO public.categories (user_id, name, type)
+    VALUES (v_user_a, 'Forged Category', 'expense'::public.category_type);
+  EXCEPTION WHEN insufficient_privilege THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [3j]: User B inserted a category for User A without 42501';
+  END IF;
+
+  v_blocked := FALSE;
+  BEGIN
+    INSERT INTO public.transactions (user_id, account_id, type, amount_minor)
+    VALUES (v_user_a, v_a_gcash_id, 'expense'::public.transaction_type, 1000);
+  EXCEPTION WHEN insufficient_privilege THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [3k]: User B inserted a transaction for User A without 42501';
+  END IF;
+
+  v_blocked := FALSE;
+  BEGIN
+    INSERT INTO public.budgets (user_id, category_id, month, limit_minor)
+    VALUES (v_user_a, v_a_cat_id, '2026-05', 100000);
+  EXCEPTION WHEN insufficient_privilege THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [3l]: User B inserted a budget for User A without 42501';
+  END IF;
+
+  -- 3.3 UPDATE & DELETE isolation: targeting User A's rows must affect 0 rows
+  UPDATE public.profiles SET currency_code = 'USD' WHERE id = v_user_a;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [3m]: User B updated % of User A profiles', v_row_count;
+  END IF;
+
+  UPDATE public.accounts SET name = 'Hijacked' WHERE id = v_a_gcash_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [3n]: User B updated % of User A accounts', v_row_count;
+  END IF;
+
+  DELETE FROM public.accounts WHERE id = v_a_gcash_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [3o]: User B deleted % of User A accounts', v_row_count;
+  END IF;
+
+  UPDATE public.categories SET name = 'Hijacked' WHERE id = v_a_cat_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [3p]: User B updated % of User A categories', v_row_count;
+  END IF;
+
+  DELETE FROM public.categories WHERE id = v_a_cat_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [3q]: User B deleted % of User A categories', v_row_count;
+  END IF;
+
+  UPDATE public.transactions SET note = 'Hijacked' WHERE id = v_a_expense_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [3r]: User B updated % of User A transactions', v_row_count;
+  END IF;
+
+  DELETE FROM public.transactions WHERE id = v_a_expense_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [3s]: User B deleted % of User A transactions', v_row_count;
+  END IF;
+
+  UPDATE public.budgets SET limit_minor = 1 WHERE id = v_a_budget_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [3t]: User B updated % of User A budgets', v_row_count;
+  END IF;
+
+  DELETE FROM public.budgets WHERE id = v_a_budget_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [3u]: User B deleted % of User A budgets', v_row_count;
+  END IF;
+
+  -- 3.4 RPC cross-user transfer protection (SQLSTATE 22023)
+  v_blocked := FALSE;
+  BEGIN
+    PERFORM public.create_transfer(v_a_gcash_id, v_a_cash_id, 5000);
+  EXCEPTION WHEN invalid_parameter_value THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [3v]: User B invoked create_transfer on User A wallets without 22023';
+  END IF;
+
+  v_blocked := FALSE;
+  BEGIN
+    PERFORM public.create_transfer(v_a_gcash_id, v_b_cash_id, 5000);
+  EXCEPTION WHEN invalid_parameter_value THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [3w]: User B invoked cross-user create_transfer (A -> B) without 22023';
+  END IF;
+
+  -- 3.5 System preset categories: readable (15 rows), immutable to authenticated users
+  SELECT COUNT(*) INTO v_count FROM public.categories WHERE user_id IS NULL;
+  IF v_count <> 15 THEN
+    RAISE EXCEPTION 'FAIL [3x]: Expected 15 readable preset categories, found %', v_count;
+  END IF;
+
+  UPDATE public.categories SET name = 'Tampered Preset' WHERE user_id IS NULL;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [3y]: User B updated % preset categories', v_row_count;
+  END IF;
+
+  DELETE FROM public.categories WHERE user_id IS NULL;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [3z]: User B deleted % preset categories', v_row_count;
+  END IF;
+
+  v_blocked := FALSE;
+  BEGIN
+    INSERT INTO public.categories (user_id, name, type)
+    VALUES (NULL, 'Forged Preset', 'expense'::public.category_type);
+  EXCEPTION WHEN insufficient_privilege THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [3aa]: User B inserted a NULL-owner preset category without 42501';
+  END IF;
+
+  RESET ROLE;
+  RAISE NOTICE 'RLS audit passed: signup trigger, RPCs, two-user isolation, and preset immutability verified.';
+END
+$$;
+
+ROLLBACK;
