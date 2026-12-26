@@ -5,11 +5,14 @@ import { z } from 'zod';
 import { createClient } from '@/src/lib/supabase/server';
 import {
   DEFAULT_CURRENCY,
-  escapeIlikePattern,
   formatMonthDisplay,
-  getMonthBoundsUtcIso,
   resolveSafeTimeZone,
 } from '@/src/lib/dates';
+import {
+  applyTransactionFilters,
+  applyTransactionSort,
+  type TransactionFilters,
+} from '@/src/lib/transaction-filters';
 import {
   monthSchema,
   transactionTypeSchema,
@@ -159,7 +162,9 @@ async function LedgerWorkspace({
 
   const rawPage = Number.parseInt(firstParam(raw.page), 10);
   const currentPage =
-    Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+    Number.isFinite(rawPage) && rawPage >= 1
+      ? Math.min(Math.floor(rawPage), 1_000_000)
+      : 1;
 
   const supabase = await createClient();
   const { data: claimsData, error: claimsError } =
@@ -224,7 +229,7 @@ async function LedgerWorkspace({
     categories.map((c) => [c.id, c.name])
   );
 
-  const activeFilters = {
+  const activeFilters: TransactionFilters = {
     month: month || undefined,
     accountId: accountId || undefined,
     categoryId: categoryId || undefined,
@@ -232,62 +237,18 @@ async function LedgerWorkspace({
     q: q || undefined,
   };
 
-  const monthBounds = month ? getMonthBoundsUtcIso(month, timeZone) : null;
-  const escapedQuery = q ? escapeIlikePattern(q) : null;
-
-  function applyTransactionFilters<
-    T extends {
-      eq: (col: string, val: string) => T;
-      gte: (col: string, val: string) => T;
-      lt: (col: string, val: string) => T;
-      is: (col: string, val: null) => T;
-      or: (filters: string) => T;
-      ilike: (col: string, pattern: string) => T;
-    },
-  >(baseQuery: T): T {
-    let query = baseQuery.eq('user_id', userId!);
-
-    if (monthBounds) {
-      query = query
-        .gte('occurred_at', monthBounds.startIso)
-        .lt('occurred_at', monthBounds.endIso);
-    }
-
-    if (accountId) {
-      query = query.eq('account_id', accountId);
-    }
-
-    if (categoryId) {
-      query = query.eq('category_id', categoryId);
-    }
-
-    if (typeFilter === 'transfer') {
-      query = query.or('transfer_group_id.not.is.null,type.eq.transfer');
-    } else if (typeFilter === 'expense') {
-      query = query.eq('type', 'expense').is('transfer_group_id', null);
-    } else if (typeFilter === 'income') {
-      query = query.eq('type', 'income').is('transfer_group_id', null);
-    }
-
-    if (escapedQuery) {
-      query = query.ilike('note', `%${escapedQuery}%`);
-    }
-
-    return query;
-  }
-
   const rangeFrom = (currentPage - 1) * PAGE_SIZE;
   const rangeTo = rangeFrom + PAGE_SIZE - 1;
-  const txRes = await applyTransactionFilters(
-    supabase
-      .from('transactions')
-      .select(
-        'id, account_id, category_id, type, amount_minor, occurred_at, transfer_group_id, note',
-        { count: 'exact' }
-      )
-      .order('occurred_at', { ascending: false })
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: false })
+  const txRes = await applyTransactionSort(
+    applyTransactionFilters(
+      supabase
+        .from('transactions')
+        .select(
+          'id, account_id, category_id, type, amount_minor, occurred_at, transfer_group_id, note',
+          { count: 'exact' }
+        ),
+      { userId, filters: activeFilters, timeZone }
+    )
   ).range(rangeFrom, rangeTo);
 
   if (txRes.error?.code === 'PGRST103' && currentPage > 1) {
@@ -296,7 +257,8 @@ async function LedgerWorkspace({
       const countRes = await applyTransactionFilters(
         supabase
           .from('transactions')
-          .select('id', { count: 'exact', head: true })
+          .select('id', { count: 'exact', head: true }),
+        { userId, filters: activeFilters, timeZone }
       );
       exactCount = countRes.count ?? 0;
     }

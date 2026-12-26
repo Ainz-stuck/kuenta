@@ -178,6 +178,8 @@ async function DashboardContent({
         'id, account_id, category_id, type, amount_minor, occurred_at, transfer_group_id, note'
       )
       .order('occurred_at', { ascending: false })
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
       .limit(5),
   ]);
 
@@ -213,7 +215,26 @@ async function DashboardContent({
   const recentTransactions = recentTxResult.data ?? [];
 
   const categoryById = new Map(categories.map((cat) => [cat.id, cat]));
-  const walletById = new Map(wallets.map((w) => [w.id, w]));
+  const walletNameById = new Map(wallets.map((w) => [w.id, w.name]));
+
+  const missingWalletIds = Array.from(
+    new Set(
+      recentTransactions
+        .map((tx) => tx.account_id)
+        .filter((accountId) => !walletNameById.has(accountId))
+    )
+  );
+
+  if (!walletsResult.error && missingWalletIds.length > 0) {
+    const { data: extraWallets } = await supabase
+      .from('accounts')
+      .select('id, name')
+      .in('id', missingWalletIds);
+
+    for (const extra of extraWallets ?? []) {
+      walletNameById.set(extra.id, extra.name);
+    }
+  }
 
   // Aggregate Net Worth across active wallets (BigInt avoids overflow)
   const netWorthMinor = wallets.reduce(
@@ -534,7 +555,7 @@ async function DashboardContent({
                 {recentTransactions.map((tx) => {
                   const isTransfer = tx.transfer_group_id !== null;
                   const walletName =
-                    walletById.get(tx.account_id)?.name ?? 'Archived wallet';
+                    walletNameById.get(tx.account_id) ?? 'Unknown wallet';
                   const categoryName = tx.category_id
                     ? (categoryById.get(tx.category_id)?.name ?? 'Uncategorized')
                     : isTransfer

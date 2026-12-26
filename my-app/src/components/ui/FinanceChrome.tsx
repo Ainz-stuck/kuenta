@@ -55,7 +55,6 @@ export interface StatCardProps {
   label: string;
   value: React.ReactNode;
   caption?: React.ReactNode;
-  align?: 'left' | 'right';
   className?: string;
 }
 
@@ -63,16 +62,14 @@ export function StatCard({
   label,
   value,
   caption,
-  align = 'left',
   className = '',
 }: StatCardProps): React.JSX.Element {
-  const alignClass = align === 'right' ? 'text-right' : 'text-left';
   return (
-    <div className={`${alignClass} ${className}`.trim()}>
+    <div className={className || undefined}>
       <dt className="text-xs font-medium text-zinc-600">{label}</dt>
       <dd className="mt-1.5">{value}</dd>
       {caption ? (
-        <p className="mt-1 text-xs tabular-nums text-zinc-600">{caption}</p>
+        <dd className="mt-1 text-xs tabular-nums text-zinc-600">{caption}</dd>
       ) : null}
     </div>
   );

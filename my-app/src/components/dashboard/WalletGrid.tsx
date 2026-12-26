@@ -76,6 +76,7 @@ export function WalletGrid({
 
   function handleCreateSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isPending) return;
     setFormError(null);
     setRowError(null);
 
@@ -99,25 +100,29 @@ export function WalletGrid({
     }
 
     startTransition(async () => {
-      const result = await createAccount({
-        name: trimmedName,
-        type: newType,
-        initial_balance_minor: initialMinor,
-      });
+      try {
+        const result = await createAccount({
+          name: trimmedName,
+          type: newType,
+          initial_balance_minor: initialMinor,
+        });
 
-      if (!result.success) {
-        const firstFieldError = result.fieldErrors
-          ? Object.values(result.fieldErrors).flat()[0]
-          : undefined;
+        if (!result.success) {
+          const firstFieldError = result.fieldErrors
+            ? Object.values(result.fieldErrors).flat()[0]
+            : undefined;
+          setFormError(normalizeWalletCopy(firstFieldError ?? result.error));
+          return;
+        }
+
+        resetAddForm();
+        setIsAdding(false);
+        router.refresh();
+      } catch {
         setFormError(
-          normalizeWalletCopy(firstFieldError ?? result.error)
+          'Could not save wallet due to a network error. Please try again.'
         );
-        return;
       }
-
-      resetAddForm();
-      setIsAdding(false);
-      router.refresh();
     });
   }
 
@@ -139,6 +144,7 @@ export function WalletGrid({
     walletId: string
   ) {
     event.preventDefault();
+    if (isPending) return;
     setRowError(null);
 
     const trimmedName = editingName.trim();
@@ -149,42 +155,60 @@ export function WalletGrid({
 
     setBusyWalletId(walletId);
     startTransition(async () => {
-      const result = await renameAccount({ id: walletId, name: trimmedName });
-      setBusyWalletId(null);
+      try {
+        const result = await renameAccount({ id: walletId, name: trimmedName });
 
-      if (!result.success) {
-        const firstFieldError = result.fieldErrors
-          ? Object.values(result.fieldErrors).flat()[0]
-          : undefined;
-        setRowError(normalizeWalletCopy(firstFieldError ?? result.error));
-        return;
+        if (!result.success) {
+          const firstFieldError = result.fieldErrors
+            ? Object.values(result.fieldErrors).flat()[0]
+            : undefined;
+          setRowError(normalizeWalletCopy(firstFieldError ?? result.error));
+          return;
+        }
+
+        setEditingId(null);
+        setEditingName('');
+        router.refresh();
+      } catch {
+        setRowError(
+          'Could not rename wallet due to a network error. Please try again.'
+        );
+      } finally {
+        setBusyWalletId(null);
       }
-
-      setEditingId(null);
-      setEditingName('');
-      router.refresh();
     });
   }
 
   function handleArchiveConfirm(walletId: string) {
+    if (isPending) return;
     setRowError(null);
     setBusyWalletId(walletId);
 
     startTransition(async () => {
-      const result = await archiveAccount({ id: walletId, is_archived: true });
-      setBusyWalletId(null);
+      try {
+        const result = await archiveAccount({
+          id: walletId,
+          is_archived: true,
+        });
 
-      if (!result.success) {
-        setRowError(normalizeWalletCopy(result.error));
-        return;
-      }
+        if (!result.success) {
+          setRowError(normalizeWalletCopy(result.error));
+          return;
+        }
 
-      setConfirmArchiveId(null);
-      if (editingId === walletId) {
-        setEditingId(null);
-        setEditingName('');
+        setConfirmArchiveId(null);
+        if (editingId === walletId) {
+          setEditingId(null);
+          setEditingName('');
+        }
+        router.refresh();
+      } catch {
+        setRowError(
+          'Could not archive wallet due to a network error. Please try again.'
+        );
+      } finally {
+        setBusyWalletId(null);
       }
-      router.refresh();
     });
   }
 
@@ -207,7 +231,7 @@ export function WalletGrid({
           type="button"
           onClick={handleToggleAdd}
           aria-expanded={isAdding}
-          disabled={isPending && !isAdding}
+          disabled={isPending}
           className="inline-flex items-center gap-1.5 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-900 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <svg

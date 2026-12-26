@@ -1,19 +1,76 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import * as nodeModule from 'node:module';
 import { describe, it } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import type * as AuthCallbackRouteModule from '../../src/app/auth/callback/route';
 import type * as AuthRedirectModule from '../../src/lib/auth-redirect';
 import type * as CsvModule from '../../src/lib/csv';
 import type * as DatesModule from '../../src/lib/dates';
 import type * as MoneyModule from '../../src/lib/money';
+import type * as TransactionFiltersModule from '../../src/lib/transaction-filters';
 import type * as ValidatorsModule from '../../src/lib/validators/finance';
+
+const APP_ROOT_URL = new URL('../../', import.meta.url);
+
+type ResolveHook = (
+  specifier: string,
+  context: Record<string, unknown>,
+  nextResolve: (
+    specifier: string,
+    context?: Record<string, unknown>
+  ) => { url: string }
+) => { url: string };
+
+const registerHooks = (
+  nodeModule as unknown as {
+    registerHooks?: (hooks: { resolve: ResolveHook }) => void;
+  }
+).registerHooks;
+
+registerHooks?.({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith('@/')) {
+      const targetUrl = new URL(specifier.slice(2), APP_ROOT_URL);
+      const targetPath = fileURLToPath(targetUrl);
+      if (existsSync(`${targetPath}.ts`)) {
+        return nextResolve(pathToFileURL(`${targetPath}.ts`).href, context);
+      }
+      if (existsSync(targetPath)) {
+        return nextResolve(targetUrl.href, context);
+      }
+    }
+    if (specifier === 'next/server' || specifier === 'next/headers') {
+      return nextResolve(`${specifier}.js`, context);
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const { NextRequest } = (await import('next/server')) as typeof import('next/server');
 
 const {
   parseMoneyToMinor,
+  getCurrencySymbol,
+  formatMinorDecimal,
   formatMoney,
   getBudgetPercent,
   getBudgetStatus,
 } = (await import(
   new URL('../../src/lib/money.ts', import.meta.url).href
 )) as typeof MoneyModule;
+
+const {
+  applyTransactionFilters,
+  applyTransactionSort,
+  buildKeysetCursorOr,
+} = (await import(
+  new URL('../../src/lib/transaction-filters.ts', import.meta.url).href
+)) as typeof TransactionFiltersModule;
+
+const { GET: authCallbackGet } = (await import(
+  new URL('../../src/app/auth/callback/route.ts', import.meta.url).href
+)) as typeof AuthCallbackRouteModule;
 
 const {
   monthSchema,
@@ -542,6 +599,246 @@ describe('auth-redirect.ts resolveSafeNextPath', () => {
         resolveSafeNextPath(unsafe),
         '/dashboard',
         `expected "${String(unsafe)}" to fall back to /dashboard`
+      );
+    }
+  });
+});
+
+describe('getCurrencySymbol & formatMinorDecimal', () => {
+  it('resolves narrow currency symbols and falls back safely on invalid codes', () => {
+    assert.equal(getCurrencySymbol(), '₱');
+    assert.equal(getCurrencySymbol('PHP', 'en-PH'), '₱');
+    assert.equal(getCurrencySymbol('USD', 'en-PH'), '$');
+    assert.equal(getCurrencySymbol('EUR', 'en-PH'), '€');
+    assert.equal(getCurrencySymbol('INVALID'), 'INVALID');
+    assert.equal(getCurrencySymbol(''), '');
+  });
+
+  it('formats minor units as exact plain decimals for positive, zero, negative, and BigInt inputs', () => {
+    assert.equal(formatMinorDecimal(0), '0.00');
+    assert.equal(formatMinorDecimal(-0), '0.00');
+    assert.equal(formatMinorDecimal(1), '0.01');
+    assert.equal(formatMinorDecimal(-1), '-0.01');
+    assert.equal(formatMinorDecimal(-50), '-0.50');
+    assert.equal(formatMinorDecimal(15050), '150.50');
+    assert.equal(formatMinorDecimal(-832025), '-8320.25');
+    assert.equal(
+      formatMinorDecimal(BigInt('123456789012345678')),
+      '1234567890123456.78'
+    );
+    assert.equal(formatMinorDecimal(BigInt(-100)), '-1.00');
+    assert.throws(() => formatMinorDecimal(12.34), /safe integer/);
+    assert.throws(
+      () => formatMinorDecimal(Number.MAX_SAFE_INTEGER + 1),
+      /safe integer/
+    );
+  });
+});
+
+describe('transaction-filters.ts query builders', () => {
+  type RecordedCall = [string, ...unknown[]];
+
+  function createQueryRecorder() {
+    const calls: RecordedCall[] = [];
+    const query = {
+      eq(col: string, val: string) {
+        calls.push(['eq', col, val]);
+        return query;
+      },
+      gte(col: string, val: string) {
+        calls.push(['gte', col, val]);
+        return query;
+      },
+      lt(col: string, val: string) {
+        calls.push(['lt', col, val]);
+        return query;
+      },
+      is(col: string, val: null) {
+        calls.push(['is', col, val]);
+        return query;
+      },
+      not(col: string, op: string, val: null) {
+        calls.push(['not', col, op, val]);
+        return query;
+      },
+      ilike(col: string, pattern: string) {
+        calls.push(['ilike', col, pattern]);
+        return query;
+      },
+      order(col: string, opts: { ascending: boolean }) {
+        calls.push(['order', col, opts]);
+        return query;
+      },
+    };
+    return { calls, query };
+  }
+
+  it('applies user_id, timezone-aware month bounds, account, category, type, and escaped note search', () => {
+    const { calls, query } = createQueryRecorder();
+    applyTransactionFilters(query, {
+      userId: UUID_A,
+      timeZone: 'Asia/Manila',
+      filters: {
+        month: '2026-04',
+        accountId: UUID_B,
+        categoryId: UUID_CAT,
+        type: 'expense',
+        q: '100%_off\\deal',
+      },
+    });
+
+    assert.deepEqual(calls, [
+      ['eq', 'user_id', UUID_A],
+      ['gte', 'occurred_at', '2026-03-31T16:00:00.000Z'],
+      ['lt', 'occurred_at', '2026-04-30T16:00:00.000Z'],
+      ['eq', 'account_id', UUID_B],
+      ['eq', 'category_id', UUID_CAT],
+      ['eq', 'type', 'expense'],
+      ['is', 'transfer_group_id', null],
+      ['ilike', 'note', '%100\\%\\_off\\\\deal%'],
+    ]);
+  });
+
+  it('handles transfer, income, and empty filters distinctly without .or() collisions', () => {
+    const transferRec = createQueryRecorder();
+    applyTransactionFilters(transferRec.query, {
+      userId: UUID_A,
+      timeZone: 'Asia/Manila',
+      filters: { type: 'transfer' },
+    });
+    assert.deepEqual(transferRec.calls, [
+      ['eq', 'user_id', UUID_A],
+      ['not', 'transfer_group_id', 'is', null],
+    ]);
+
+    const incomeRec = createQueryRecorder();
+    applyTransactionFilters(incomeRec.query, {
+      userId: UUID_A,
+      timeZone: 'Asia/Manila',
+      filters: { type: 'income' },
+    });
+    assert.deepEqual(incomeRec.calls, [
+      ['eq', 'user_id', UUID_A],
+      ['eq', 'type', 'income'],
+      ['is', 'transfer_group_id', null],
+    ]);
+
+    const emptyRec = createQueryRecorder();
+    applyTransactionFilters(emptyRec.query, {
+      userId: UUID_A,
+      timeZone: 'Asia/Manila',
+      filters: {},
+    });
+    assert.deepEqual(emptyRec.calls, [['eq', 'user_id', UUID_A]]);
+  });
+
+  it('chains deterministic 3-column DESC sort and builds PostgREST keyset cursor OR clause', () => {
+    const { calls, query } = createQueryRecorder();
+    applyTransactionSort(query);
+    assert.deepEqual(calls, [
+      ['order', 'occurred_at', { ascending: false }],
+      ['order', 'created_at', { ascending: false }],
+      ['order', 'id', { ascending: false }],
+    ]);
+
+    const clause = buildKeysetCursorOr({
+      occurred_at: '2026-04-15T04:00:00+00:00',
+      created_at: '2026-04-15T04:01:02.123456+00:00',
+      id: UUID_A,
+    });
+    assert.equal(
+      clause,
+      `occurred_at.lt."2026-04-15T04:00:00+00:00",and(occurred_at.eq."2026-04-15T04:00:00+00:00",created_at.lt."2026-04-15T04:01:02.123456+00:00"),and(occurred_at.eq."2026-04-15T04:00:00+00:00",created_at.eq."2026-04-15T04:01:02.123456+00:00",id.lt."${UUID_A}")`
+    );
+  });
+});
+
+describe('auth/callback reverse-proxy redirect origin resolution', () => {
+  async function invokeCallback(
+    url: string,
+    headers: Record<string, string>,
+    nodeEnv: string
+  ): Promise<string | null> {
+    const env = process.env as Record<string, string | undefined>;
+    const previousNodeEnv = env.NODE_ENV;
+    env.NODE_ENV = nodeEnv;
+    try {
+      const req = new NextRequest(url, { headers });
+      const res = await authCallbackGet(req);
+      assert.equal(res.status, 307);
+      return res.headers.get('location');
+    } finally {
+      if (previousNodeEnv === undefined) {
+        delete env.NODE_ENV;
+      } else {
+        env.NODE_ENV = previousNodeEnv;
+      }
+    }
+  }
+
+  it('ignores x-forwarded-host in development and uses request origin', async () => {
+    const location = await invokeCallback(
+      'http://localhost:3000/auth/callback',
+      { 'x-forwarded-host': 'kuenta.example.com', 'x-forwarded-proto': 'https' },
+      'development'
+    );
+    assert.equal(
+      location,
+      'http://localhost:3000/login?error=auth_callback_failed'
+    );
+  });
+
+  it('respects x-forwarded-host and defaults x-forwarded-proto to https outside development', async () => {
+    const defaultHttps = await invokeCallback(
+      'http://127.0.0.1:3000/auth/callback',
+      { 'x-forwarded-host': 'kuenta.example.com' },
+      'production'
+    );
+    assert.equal(
+      defaultHttps,
+      'https://kuenta.example.com/login?error=auth_callback_failed'
+    );
+
+    const explicitHttpProxyChain = await invokeCallback(
+      'http://127.0.0.1:3000/auth/callback',
+      {
+        'x-forwarded-host': 'staging.example.com:8443, internal.proxy',
+        'x-forwarded-proto': 'http, https',
+      },
+      'production'
+    );
+    assert.equal(
+      explicitHttpProxyChain,
+      'http://staging.example.com:8443/login?error=auth_callback_failed'
+    );
+  });
+
+  it('falls back to request origin when x-forwarded-host is absent or malformed', async () => {
+    const noHeader = await invokeCallback(
+      'https://kuenta.example.com/auth/callback',
+      {},
+      'production'
+    );
+    assert.equal(
+      noHeader,
+      'https://kuenta.example.com/login?error=auth_callback_failed'
+    );
+
+    for (const badHost of [
+      'evil.example/phish',
+      'user@evil.example',
+      'evil.example?x=1',
+      '   ',
+    ]) {
+      const location = await invokeCallback(
+        'https://kuenta.example.com/auth/callback',
+        { 'x-forwarded-host': badHost, 'x-forwarded-proto': 'javascript' },
+        'production'
+      );
+      assert.equal(
+        location,
+        'https://kuenta.example.com/login?error=auth_callback_failed',
+        `expected malformed host "${badHost}" to fall back to request origin`
       );
     }
   });

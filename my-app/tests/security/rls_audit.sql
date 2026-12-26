@@ -10,13 +10,17 @@ DECLARE
   v_user_b uuid := gen_random_uuid();
   v_a_cash_id uuid;
   v_a_gcash_id uuid;
+  v_a_archived_id uuid;
   v_b_cash_id uuid;
   v_a_cat_id uuid;
+  v_a_income_cat_id uuid;
   v_a_expense_id uuid;
   v_a_transfer_group_id uuid;
+  v_a_transfer_leg_id uuid;
   v_a_budget_id uuid;
   v_count int;
   v_row_count int;
+  v_deleted_count int;
   v_currency text;
   v_timezone text;
   v_cash_balance bigint;
@@ -298,6 +302,25 @@ BEGIN
       v_category_spend_minor;
   END IF;
 
+  -- Capture a transfer leg ID and create fixtures for integrity checks
+  SELECT id
+  INTO v_a_transfer_leg_id
+  FROM public.transactions
+  WHERE transfer_group_id = v_a_transfer_group_id
+  LIMIT 1;
+
+  IF v_a_transfer_leg_id IS NULL THEN
+    RAISE EXCEPTION 'FAIL [2o]: Expected transfer leg id for User A';
+  END IF;
+
+  INSERT INTO public.categories (user_id, name, type, icon, color)
+  VALUES (v_user_a, 'Audit Bonus', 'income'::public.category_type, 'tag', '#059669')
+  RETURNING id INTO v_a_income_cat_id;
+
+  INSERT INTO public.accounts (user_id, name, type, initial_balance_minor, is_archived)
+  VALUES (v_user_a, 'Audit Archived', 'bank'::public.account_type, 0, TRUE)
+  RETURNING id INTO v_a_archived_id;
+
   ---------------------------------------------------------------------------
   -- 3. Impersonate User B: Strict Cross-User Isolation & Preset Protection
   ---------------------------------------------------------------------------
@@ -514,8 +537,205 @@ BEGIN
     RAISE EXCEPTION 'FAIL [3aa]: User B inserted a NULL-owner preset category without 42501';
   END IF;
 
+  -- 3.6 Cross-user FK & category ownership guarantees
+  v_blocked := FALSE;
+  BEGIN
+    INSERT INTO public.transactions (user_id, account_id, type, amount_minor)
+    VALUES (v_user_b, v_a_gcash_id, 'expense'::public.transaction_type, 1000);
+  EXCEPTION WHEN foreign_key_violation THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [3ab]: User B inserted a transaction referencing User A account_id without 23503';
+  END IF;
+
+  v_blocked := FALSE;
+  BEGIN
+    INSERT INTO public.transactions (user_id, account_id, category_id, type, amount_minor)
+    VALUES (v_user_b, v_b_cash_id, v_a_cat_id, 'expense'::public.transaction_type, 1000);
+  EXCEPTION WHEN invalid_parameter_value THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [3ac]: User B inserted a transaction referencing User A category_id without 22023';
+  END IF;
+
+  v_blocked := FALSE;
+  BEGIN
+    INSERT INTO public.budgets (user_id, category_id, month, limit_minor)
+    VALUES (v_user_b, v_a_cat_id, '2026-05', 100000);
+  EXCEPTION WHEN insufficient_privilege THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [3ad]: User B inserted a budget referencing User A category_id without 42501';
+  END IF;
+
+  -- 3.7 Cross-user delete_transfer protection
+  v_deleted_count := public.delete_transfer(v_a_transfer_group_id);
+  IF v_deleted_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [3ae]: User B delete_transfer on User A group returned % (expected 0)', v_deleted_count;
+  END IF;
+
+  ---------------------------------------------------------------------------
+  -- 4. Re-impersonate User A: Integrity Triggers, Transfer Guards & Timezone
+  ---------------------------------------------------------------------------
   RESET ROLE;
-  RAISE NOTICE 'RLS audit passed: signup trigger, RPCs, two-user isolation, and preset immutability verified.';
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('request.jwt.claim.sub', v_user_a::text, true);
+  PERFORM set_config(
+    'request.jwt.claims',
+    jsonb_build_object('sub', v_user_a::text, 'role', 'authenticated')::text,
+    true
+  );
+
+  -- 4.1 Archived wallet transaction blocked (22023)
+  v_blocked := FALSE;
+  BEGIN
+    INSERT INTO public.transactions (user_id, account_id, type, amount_minor)
+    VALUES (v_user_a, v_a_archived_id, 'expense'::public.transaction_type, 1000);
+  EXCEPTION WHEN invalid_parameter_value THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [4a]: User A inserted a transaction into an archived wallet without 22023';
+  END IF;
+
+  -- 4.2 Mismatched category type blocked (22023)
+  v_blocked := FALSE;
+  BEGIN
+    INSERT INTO public.transactions (user_id, account_id, category_id, type, amount_minor)
+    VALUES (v_user_a, v_a_gcash_id, v_a_income_cat_id, 'expense'::public.transaction_type, 1000);
+  EXCEPTION WHEN invalid_parameter_value THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [4b]: User A inserted an expense with an income category without 22023';
+  END IF;
+
+  v_blocked := FALSE;
+  BEGIN
+    INSERT INTO public.transactions (user_id, account_id, category_id, type, amount_minor)
+    VALUES (v_user_a, v_a_gcash_id, v_a_cat_id, 'income'::public.transaction_type, 1000);
+  EXCEPTION WHEN invalid_parameter_value THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [4c]: User A inserted an income with an expense category without 22023';
+  END IF;
+
+  -- 4.3 Direct type='transfer' blocked (22023)
+  v_blocked := FALSE;
+  BEGIN
+    INSERT INTO public.transactions (user_id, account_id, type, amount_minor)
+    VALUES (v_user_a, v_a_gcash_id, 'transfer'::public.transaction_type, 1000);
+  EXCEPTION WHEN invalid_parameter_value THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [4d]: User A inserted a direct type=transfer row without 22023';
+  END IF;
+
+  -- 4.4 Forged transfer_group_id blocked by RLS (42501)
+  v_blocked := FALSE;
+  BEGIN
+    INSERT INTO public.transactions (user_id, account_id, type, amount_minor, transfer_group_id)
+    VALUES (v_user_a, v_a_gcash_id, 'expense'::public.transaction_type, 1000, gen_random_uuid());
+  EXCEPTION WHEN insufficient_privilege THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [4e]: User A inserted a forged transfer_group_id row without 42501';
+  END IF;
+
+  -- 4.5 Budget on income category blocked (42501)
+  v_blocked := FALSE;
+  BEGIN
+    INSERT INTO public.budgets (user_id, category_id, month, limit_minor)
+    VALUES (v_user_a, v_a_income_cat_id, '2026-04', 100000);
+  EXCEPTION WHEN insufficient_privilege THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [4f]: User A inserted a budget on an income category without 42501';
+  END IF;
+
+  -- 4.6 Transfer involving archived wallet blocked (22023)
+  v_blocked := FALSE;
+  BEGIN
+    PERFORM public.create_transfer(v_a_gcash_id, v_a_archived_id, 5000);
+  EXCEPTION WHEN invalid_parameter_value THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [4g]: User A created a transfer to an archived wallet without 22023';
+  END IF;
+
+  -- 4.7 Single transfer leg cannot be directly UPDATED or DELETED (0 rows)
+  UPDATE public.transactions
+  SET note = 'Tampered transfer leg'
+  WHERE id = v_a_transfer_leg_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [4h]: User A directly updated % transfer leg row(s) (expected 0)', v_row_count;
+  END IF;
+
+  DELETE FROM public.transactions
+  WHERE id = v_a_transfer_leg_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [4i]: User A directly deleted % transfer leg row(s) (expected 0)', v_row_count;
+  END IF;
+
+  -- 4.8 Atomic delete_transfer deletes both legs for owner (returns 2)
+  v_deleted_count := public.delete_transfer(v_a_transfer_group_id);
+  IF v_deleted_count <> 2 THEN
+    RAISE EXCEPTION 'FAIL [4j]: User A delete_transfer returned % (expected 2)', v_deleted_count;
+  END IF;
+
+  SELECT COUNT(*)
+  INTO v_count
+  FROM public.transactions
+  WHERE transfer_group_id = v_a_transfer_group_id;
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [4k]: Expected 0 remaining transfer legs after delete_transfer, found %', v_count;
+  END IF;
+
+  -- 4.9 Profile timezone validation rejects invalid & blank values (22023)
+  v_blocked := FALSE;
+  BEGIN
+    UPDATE public.profiles
+    SET timezone = 'Mars/Olympus_Mons'
+    WHERE id = v_user_a;
+  EXCEPTION WHEN invalid_parameter_value THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [4l]: User A set an invalid profiles.timezone without 22023';
+  END IF;
+
+  v_blocked := FALSE;
+  BEGIN
+    UPDATE public.profiles
+    SET timezone = '   '
+    WHERE id = v_user_a;
+  EXCEPTION WHEN invalid_parameter_value THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [4m]: User A set a blank profiles.timezone without 22023';
+  END IF;
+
+  UPDATE public.profiles
+  SET timezone = 'UTC'
+  WHERE id = v_user_a;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 1 THEN
+    RAISE EXCEPTION 'FAIL [4n]: Valid profiles.timezone update affected % row(s) (expected 1)', v_row_count;
+  END IF;
+
+  RESET ROLE;
+  RAISE NOTICE 'RLS audit passed: signup trigger, RPCs, two-user isolation, integrity triggers, transfer guards, timezone validation, and preset immutability verified.';
 END
 $$;
 

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { EmptyState, MoneyDisplay } from '@/src/components/ui/FinanceChrome';
-import { formatMoney } from '@/src/lib/money';
+import { formatMoney, getCurrencySymbol } from '@/src/lib/money';
 
 export interface CategorySpendPoint {
   categoryId: string | null;
@@ -50,23 +50,6 @@ function resolveSegmentColor(rawColor: string, index: number): string {
   return FALLBACK_COLORS[index % FALLBACK_COLORS.length];
 }
 
-function getCurrencySymbol(currencyCode: string): string {
-  try {
-    const parts = new Intl.NumberFormat('en-PH', {
-      style: 'currency',
-      currency: currencyCode,
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).formatToParts(0);
-    return (
-      parts.find((part) => part.type === 'currency')?.value ??
-      `${currencyCode} `
-    );
-  } catch {
-    return `${currencyCode} `;
-  }
-}
-
 function trimCompactDecimals(value: number): string {
   return Number(value.toFixed(2)).toString();
 }
@@ -92,15 +75,20 @@ function formatCompactMoney(amountMinor: number, currencyCode: string): string {
 
 function niceScaleMax(maxMinor: number): number {
   if (maxMinor <= 0) return 100000; // ₱1,000.00 default scale
+  if (maxMinor <= 200) return 200; // ₱2.00 minimum scale (₱2 / ₱1 / ₱0)
   const pesos = maxMinor / 100;
   const magnitude = Math.pow(10, Math.floor(Math.log10(pesos)));
   const normalized = pesos / magnitude;
   let nice = 10;
   if (normalized <= 1) nice = 1;
   else if (normalized <= 2) nice = 2;
-  else if (normalized <= 2.5) nice = 2.5;
+  else if (normalized <= 4) nice = 4;
   else if (normalized <= 5) nice = 5;
-  return Math.round(nice * magnitude * 100);
+  let scaled = Math.max(200, Math.round(nice * magnitude * 100));
+  if (scaled % 200 !== 0) {
+    scaled += 100;
+  }
+  return scaled;
 }
 
 export function CashflowCharts({
@@ -110,9 +98,13 @@ export function CashflowCharts({
   monthlySeries,
   currencyCode = 'PHP',
 }: CashflowChartsProps) {
-  const [activeCategoryKey, setActiveCategoryKey] = useState<string | null>(
+  const [pinnedCategoryKey, setPinnedCategoryKey] = useState<string | null>(
     null
   );
+  const [hoveredCategoryKey, setHoveredCategoryKey] = useState<string | null>(
+    null
+  );
+  const activeCategoryKey = pinnedCategoryKey ?? hoveredCategoryKey;
   const [focusedMonth, setFocusedMonth] = useState<string>(selectedMonth);
 
   // Prepare category donut data (expense rows only, positive amounts)
@@ -296,10 +288,10 @@ export function CashflowCharts({
                           className={`cursor-pointer transition-[opacity,stroke-width] duration-150 motion-reduce:transition-none ${
                             isDimmed ? 'opacity-30' : 'opacity-100'
                           }`}
-                          onMouseEnter={() => setActiveCategoryKey(seg.key)}
-                          onMouseLeave={() => setActiveCategoryKey(null)}
+                          onMouseEnter={() => setHoveredCategoryKey(seg.key)}
+                          onMouseLeave={() => setHoveredCategoryKey(null)}
                           onClick={() =>
-                            setActiveCategoryKey((prev) =>
+                            setPinnedCategoryKey((prev) =>
                               prev === seg.key ? null : seg.key
                             )
                           }
@@ -352,20 +344,21 @@ export function CashflowCharts({
               <ul className="w-full min-w-0 flex-1 divide-y divide-zinc-200 border-t border-zinc-200 sm:border-t-0">
                 {donutSegments.map((seg) => {
                   const isActive = activeCategoryKey === seg.key;
+                  const isPinned = pinnedCategoryKey === seg.key;
                   return (
                     <li key={seg.key}>
                       <button
                         type="button"
-                        aria-pressed={isActive}
+                        aria-pressed={isPinned}
                         onClick={() =>
-                          setActiveCategoryKey((prev) =>
+                          setPinnedCategoryKey((prev) =>
                             prev === seg.key ? null : seg.key
                           )
                         }
-                        onMouseEnter={() => setActiveCategoryKey(seg.key)}
-                        onMouseLeave={() => setActiveCategoryKey(null)}
-                        onFocus={() => setActiveCategoryKey(seg.key)}
-                        onBlur={() => setActiveCategoryKey(null)}
+                        onMouseEnter={() => setHoveredCategoryKey(seg.key)}
+                        onMouseLeave={() => setHoveredCategoryKey(null)}
+                        onFocus={() => setHoveredCategoryKey(seg.key)}
+                        onBlur={() => setHoveredCategoryKey(null)}
                         className={`flex w-full items-center justify-between gap-2 rounded-sm px-1.5 py-2 text-left text-xs transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 ${
                           isActive ? 'bg-zinc-100/80' : 'hover:bg-zinc-50/70'
                         }`}

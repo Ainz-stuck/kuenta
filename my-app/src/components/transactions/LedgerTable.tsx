@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -41,27 +41,27 @@ export interface LedgerTableProps {
   clearFiltersHref?: string;
 }
 
+interface DatePartFormatters {
+  dateFormatter: Intl.DateTimeFormat;
+  timeFormatter: Intl.DateTimeFormat;
+}
+
 function formatDateParts(
   iso: string,
-  timeZone: string
+  formatters: DatePartFormatters | null
 ): { date: string; time: string } {
   const dateObj = new Date(iso);
   if (Number.isNaN(dateObj.getTime())) {
     return { date: iso, time: '' };
   }
+  if (!formatters) {
+    return { date: iso.slice(0, 10), time: iso.slice(11, 16) };
+  }
   try {
-    const date = new Intl.DateTimeFormat('en-PH', {
-      timeZone,
-      month: 'short',
-      day: '2-digit',
-      year: 'numeric',
-    }).format(dateObj);
-    const time = new Intl.DateTimeFormat('en-PH', {
-      timeZone,
-      hour: 'numeric',
-      minute: '2-digit',
-    }).format(dateObj);
-    return { date, time };
+    return {
+      date: formatters.dateFormatter.format(dateObj),
+      time: formatters.timeFormatter.format(dateObj),
+    };
   } catch {
     return { date: iso.slice(0, 10), time: iso.slice(11, 16) };
   }
@@ -149,11 +149,32 @@ export function LedgerTable({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  const dateFormatters = useMemo<DatePartFormatters | null>(() => {
+    try {
+      return {
+        dateFormatter: new Intl.DateTimeFormat('en-PH', {
+          timeZone,
+          month: 'short',
+          day: '2-digit',
+          year: 'numeric',
+        }),
+        timeFormatter: new Intl.DateTimeFormat('en-PH', {
+          timeZone,
+          hour: 'numeric',
+          minute: '2-digit',
+        }),
+      };
+    } catch {
+      return null;
+    }
+  }, [timeZone]);
+
   function getRowActionKey(tx: LedgerTransactionItem): string {
     return tx.transfer_group_id ? `transfer:${tx.transfer_group_id}` : `tx:${tx.id}`;
   }
 
   function handleConfirmDelete(tx: LedgerTransactionItem) {
+    if (isPending) return;
     const actionKey = getRowActionKey(tx);
     setErrorMessage(null);
     setDeletingKey(actionKey);
@@ -287,7 +308,7 @@ export function LedgerTable({
               const actionKey = getRowActionKey(tx);
               const isConfirming = confirmKey === actionKey;
               const isDeleting = isPending && deletingKey === actionKey;
-              const { date, time } = formatDateParts(tx.occurred_at, timeZone);
+              const { date, time } = formatDateParts(tx.occurred_at, dateFormatters);
               const formattedAmount = formatMoney(tx.amount_minor, currencyCode);
 
               const primaryTitle = isTransfer
@@ -440,7 +461,7 @@ export function LedgerTable({
           const actionKey = getRowActionKey(tx);
           const isConfirming = confirmKey === actionKey;
           const isDeleting = isPending && deletingKey === actionKey;
-          const { date, time } = formatDateParts(tx.occurred_at, timeZone);
+          const { date, time } = formatDateParts(tx.occurred_at, dateFormatters);
           const formattedAmount = formatMoney(tx.amount_minor, currencyCode);
 
           const primaryTitle = isTransfer

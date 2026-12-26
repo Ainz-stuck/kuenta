@@ -4,11 +4,16 @@ import { createClient } from '@/src/lib/supabase/server';
 import { formatCsvRow } from '@/src/lib/csv';
 import {
   DEFAULT_CURRENCY,
-  escapeIlikePattern,
   formatOccurredAtLocal,
-  getMonthBoundsUtcIso,
   resolveSafeTimeZone,
 } from '@/src/lib/dates';
+import { formatMinorDecimal } from '@/src/lib/money';
+import {
+  applyTransactionFilters,
+  applyTransactionSort,
+  buildKeysetCursorOr,
+  type TransactionFilters,
+} from '@/src/lib/transaction-filters';
 import {
   monthSchema,
   transactionTypeSchema,
@@ -26,17 +31,9 @@ interface ExportTransactionRow {
   type: TransactionType;
   amount_minor: number;
   occurred_at: string;
+  created_at: string;
   transfer_group_id: string | null;
   note: string | null;
-}
-
-function formatMinorPlainDecimal(amountMinor: number): string {
-  const minor = BigInt(Math.trunc(amountMinor));
-  const negative = minor < BigInt(0);
-  const abs = negative ? -minor : minor;
-  const whole = abs / BigInt(100);
-  const frac = (abs % BigInt(100)).toString().padStart(2, '0');
-  return `${negative ? '-' : ''}${whole}.${frac}`;
 }
 
 export async function GET(request: NextRequest) {
@@ -129,74 +126,75 @@ export async function GET(request: NextRequest) {
   const currencyCode = profile?.currency_code?.trim() || DEFAULT_CURRENCY;
   const timeZone = resolveSafeTimeZone(profile?.timezone);
 
-  const monthBounds = month ? getMonthBoundsUtcIso(month, timeZone) : null;
-  const escapedQuery = rawQuery ? escapeIlikePattern(rawQuery) : null;
+  const filters: TransactionFilters = {
+    month: month ?? undefined,
+    accountId: accountId ?? undefined,
+    categoryId: categoryId ?? undefined,
+    type: typeFilter ?? undefined,
+    q: rawQuery || undefined,
+  };
 
   async function fetchAllTransactions(): Promise<{
     data: ExportTransactionRow[] | null;
     error: { message: string } | null;
+    exceededLimit?: boolean;
   }> {
+    // shortcut: buffers up to 50,000 rows in memory and rejects larger exports with 413; stream CSV if users exceed 50k rows per filter
     const allRows: ExportTransactionRow[] = [];
+    let cursor: {
+      occurred_at: string;
+      created_at: string;
+      id: string;
+    } | null = null;
 
-    for (
-      let offset = 0;
-      offset < MAX_EXPORT_ROWS;
-      offset += EXPORT_BATCH_SIZE
-    ) {
-      let txQuery = supabase
-        .from('transactions')
-        .select(
-          'id, account_id, category_id, type, amount_minor, occurred_at, transfer_group_id, note'
-        )
-        .eq('user_id', userId)
-        .order('occurred_at', { ascending: false })
-        .order('created_at', { ascending: false })
-        .order('id', { ascending: false });
+    while (true) {
+      const remaining = MAX_EXPORT_ROWS - allRows.length;
+      const isOverflowCheck = remaining === 0;
+      const batchLimit = isOverflowCheck
+        ? 1
+        : Math.min(EXPORT_BATCH_SIZE, remaining);
 
-      if (monthBounds) {
-        txQuery = txQuery
-          .gte('occurred_at', monthBounds.startIso)
-          .lt('occurred_at', monthBounds.endIso);
+      let txQuery = applyTransactionFilters(
+        supabase
+          .from('transactions')
+          .select(
+            'id, account_id, category_id, type, amount_minor, occurred_at, created_at, transfer_group_id, note'
+          ),
+        { userId, filters, timeZone }
+      );
+
+      if (cursor) {
+        txQuery = txQuery.or(buildKeysetCursorOr(cursor));
       }
 
-      if (accountId) {
-        txQuery = txQuery.eq('account_id', accountId);
-      }
-
-      if (categoryId) {
-        txQuery = txQuery.eq('category_id', categoryId);
-      }
-
-      if (typeFilter === 'transfer') {
-        txQuery = txQuery.or('transfer_group_id.not.is.null,type.eq.transfer');
-      } else if (typeFilter === 'expense') {
-        txQuery = txQuery.eq('type', 'expense').is('transfer_group_id', null);
-      } else if (typeFilter === 'income') {
-        txQuery = txQuery.eq('type', 'income').is('transfer_group_id', null);
-      }
-
-      if (escapedQuery) {
-        txQuery = txQuery.ilike('note', `%${escapedQuery}%`);
-      }
-
-      const { data, error } = await txQuery.range(
-        offset,
-        offset + EXPORT_BATCH_SIZE - 1
+      const { data, error } = await applyTransactionSort(txQuery).limit(
+        batchLimit
       );
 
       if (error) {
-        if (error.code === 'PGRST103' && offset > 0) {
-          break;
-        }
         return { data: null, error };
       }
 
       const batch = (data ?? []) as ExportTransactionRow[];
-      allRows.push(...batch);
-
-      if (batch.length < EXPORT_BATCH_SIZE) {
+      if (isOverflowCheck) {
+        if (batch.length > 0) {
+          return { data: null, error: null, exceededLimit: true };
+        }
         break;
       }
+
+      allRows.push(...batch);
+
+      if (batch.length < batchLimit) {
+        break;
+      }
+
+      const last = batch[batch.length - 1];
+      cursor = {
+        occurred_at: last.occurred_at,
+        created_at: last.created_at,
+        id: last.id,
+      };
     }
 
     return { data: allRows, error: null };
@@ -207,6 +205,16 @@ export async function GET(request: NextRequest) {
     supabase.from('accounts').select('id, name').eq('user_id', user.id),
     supabase.from('categories').select('id, name'),
   ]);
+
+  if (txResult.exceededLimit) {
+    return NextResponse.json(
+      {
+        error:
+          'Export exceeds the 50,000-row limit. Narrow your filters (for example by month or wallet) and try again.',
+      },
+      { status: 413, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
 
   if (txResult.error || accountsResult.error || categoriesResult.error) {
     return NextResponse.json(
@@ -262,7 +270,7 @@ export async function GET(request: NextRequest) {
       direction,
       walletName,
       categoryName,
-      formatMinorPlainDecimal(tx.amount_minor),
+      formatMinorDecimal(tx.amount_minor),
       currencyCode,
       budgetImpact,
       tx.note ?? '',

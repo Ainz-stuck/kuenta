@@ -51,6 +51,8 @@ export async function createAccount(
   }
 
   revalidatePath('/dashboard');
+  revalidatePath('/transactions');
+  revalidatePath('/budgets');
 
   return { success: true, data };
 }
@@ -93,6 +95,8 @@ export async function renameAccount(
   }
 
   revalidatePath('/dashboard');
+  revalidatePath('/transactions');
+  revalidatePath('/budgets');
 
   return { success: true, data };
 }
@@ -135,6 +139,8 @@ export async function archiveAccount(
   }
 
   revalidatePath('/dashboard');
+  revalidatePath('/transactions');
+  revalidatePath('/budgets');
 
   return { success: true, data };
 }

@@ -6,7 +6,6 @@ const PROTECTED_PREFIXES = [
   '/dashboard',
   '/transactions',
   '/budgets',
-  '/wallets',
 ] as const
 
 function isProtectedPath(pathname: string): boolean {

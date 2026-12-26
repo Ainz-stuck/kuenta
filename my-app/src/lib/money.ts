@@ -52,6 +52,46 @@ export function parseMoneyToMinor(
 }
 
 /**
+ * Resolves the narrow currency symbol (e.g. "₱", "$") for an ISO-4217 code,
+ * falling back to the currency code itself if Intl lookup fails.
+ */
+export function getCurrencySymbol(
+  currencyCode = 'PHP',
+  locale = 'en-PH'
+): string {
+  try {
+    const parts = new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency: currencyCode,
+      currencyDisplay: 'narrowSymbol',
+    }).formatToParts(0);
+    return (
+      parts.find((part) => part.type === 'currency')?.value ?? currencyCode
+    );
+  } catch {
+    return currencyCode;
+  }
+}
+
+/**
+ * Formats an integer minor-unit amount as a plain decimal string (e.g. "150.50", "-8320.25", "0.00")
+ * using exact BigInt arithmetic without floating-point drift.
+ */
+export function formatMinorDecimal(amountMinor: number | bigint): string {
+  if (typeof amountMinor === 'number' && !Number.isSafeInteger(amountMinor)) {
+    throw new Error('amountMinor must be a safe integer');
+  }
+
+  const minor =
+    typeof amountMinor === 'bigint' ? amountMinor : BigInt(amountMinor);
+  const negative = minor < BigInt(0);
+  const abs = negative ? -minor : minor;
+  const whole = abs / BigInt(100);
+  const frac = (abs % BigInt(100)).toString().padStart(2, '0');
+  return `${negative ? '-' : ''}${whole}.${frac}`;
+}
+
+/**
  * Formats an integer minor-unit amount as a localized currency string without float drift.
  */
 export function formatMoney(
@@ -59,16 +99,9 @@ export function formatMoney(
   currencyCode = 'PHP',
   locale = 'en-PH'
 ): string {
-  if (typeof amountMinor === 'number' && !Number.isSafeInteger(amountMinor)) {
-    throw new Error('amountMinor must be a safe integer');
-  }
-
-  const minor = typeof amountMinor === 'bigint' ? amountMinor : BigInt(amountMinor);
-  const negative = minor < BigInt(0);
-  const abs = negative ? -minor : minor;
-  const whole = abs / BigInt(100);
-  const frac = (abs % BigInt(100)).toString().padStart(2, '0');
-  const decimal = `${negative ? '-' : ''}${whole}.${frac}` as Intl.StringNumericLiteral;
+  const decimal = formatMinorDecimal(
+    amountMinor
+  ) as Intl.StringNumericLiteral;
 
   return new Intl.NumberFormat(locale, {
     style: 'currency',

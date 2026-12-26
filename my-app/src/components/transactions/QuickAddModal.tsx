@@ -5,7 +5,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createTransaction, createTransfer } from '@/src/actions/transactions';
 import { WALLET_TYPE_LABELS } from '@/src/components/ui/FinanceChrome';
-import { formatMoney, parseMoneyToMinor } from '@/src/lib/money';
+import {
+  formatMoney,
+  getCurrencySymbol,
+  parseMoneyToMinor,
+} from '@/src/lib/money';
 import type {
   AccountBalanceRow,
   CategoryRow,
@@ -15,7 +19,6 @@ export interface QuickAddModalProps {
   wallets: Pick<AccountBalanceRow, 'id' | 'name' | 'type' | 'balance_minor'>[];
   categories: Pick<CategoryRow, 'id' | 'name' | 'type'>[];
   currencyCode?: string;
-  defaultTab?: 'expense' | 'income' | 'transfer';
   triggerLabel?: string;
 }
 
@@ -64,24 +67,10 @@ function localDateTimeToIsoWithOffset(localValue: string): string | undefined {
   return `${year}-${month}-${day}T${hours}:${minutes}:${seconds}${sign}${offsetHours}:${offsetMins}`;
 }
 
-function getCurrencySymbol(currencyCode: string): string {
-  try {
-    const parts = new Intl.NumberFormat('en-PH', {
-      style: 'currency',
-      currency: currencyCode,
-      currencyDisplay: 'narrowSymbol',
-    }).formatToParts(0);
-    return parts.find((part) => part.type === 'currency')?.value ?? currencyCode;
-  } catch {
-    return currencyCode;
-  }
-}
-
 export function QuickAddModal({
   wallets,
   categories,
   currencyCode = 'PHP',
-  defaultTab = 'expense',
   triggerLabel = 'Quick add',
 }: QuickAddModalProps): React.JSX.Element {
   const router = useRouter();
@@ -93,7 +82,7 @@ export function QuickAddModal({
   const idPrefix = useId();
 
   const [isOpen, setIsOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<ModalTab>(defaultTab);
+  const [activeTab, setActiveTab] = useState<ModalTab>('expense');
   const [amountInput, setAmountInput] = useState('');
   const [accountId, setAccountId] = useState<string>(wallets[0]?.id ?? '');
   const [fromAccountId, setFromAccountId] = useState<string>(wallets[0]?.id ?? '');
@@ -128,6 +117,7 @@ export function QuickAddModal({
     if (dialog && !dialog.open) {
       dialog.showModal();
     }
+    amountInputRef.current?.focus();
   }, [isOpen]);
 
   function resetFormForTab(nextTab: ModalTab) {
@@ -172,15 +162,11 @@ export function QuickAddModal({
 
   function openModal() {
     shouldRestoreFocusRef.current = true;
-    resetFormForTab(defaultTab);
+    resetFormForTab('expense');
     setAmountInput('');
     setNote('');
     setOccurredAt(getCurrentLocalDateTimeInput());
     setIsOpen(true);
-
-    requestAnimationFrame(() => {
-      amountInputRef.current?.focus();
-    });
   }
 
   function closeModal(restoreFocus = true) {
@@ -299,9 +285,52 @@ export function QuickAddModal({
       }
 
       startTransition(async () => {
-        const result = await createTransfer({
-          from_account_id: fromAccountId,
-          to_account_id: toAccountId,
+        try {
+          const result = await createTransfer({
+            from_account_id: fromAccountId,
+            to_account_id: toAccountId,
+            amount_minor: amountMinor,
+            ...(isoOccurredAt ? { occurred_at: isoOccurredAt } : {}),
+            ...(trimmedNote ? { note: trimmedNote } : {}),
+          });
+
+          if (!result.success) {
+            setFormError(result.error);
+            if (result.fieldErrors) {
+              setFieldErrors(result.fieldErrors);
+            }
+            return;
+          }
+
+          const dialog = dialogRef.current;
+          if (dialog?.open) {
+            dialog.close();
+          }
+          setIsOpen(false);
+          setAmountInput('');
+          setNote('');
+          router.refresh();
+        } catch {
+          setFormError(
+            'Could not record transfer. Check your connection and try again.'
+          );
+        }
+      });
+      return;
+    }
+
+    if (!accountId) {
+      setFieldErrors({ account_id: ['Select a wallet for this entry.'] });
+      setFormError('Select a wallet before saving.');
+      return;
+    }
+
+    startTransition(async () => {
+      try {
+        const result = await createTransaction({
+          account_id: accountId,
+          category_id: categoryId ? categoryId : null,
+          type: activeTab,
           amount_minor: amountMinor,
           ...(isoOccurredAt ? { occurred_at: isoOccurredAt } : {}),
           ...(trimmedNote ? { note: trimmedNote } : {}),
@@ -323,42 +352,11 @@ export function QuickAddModal({
         setAmountInput('');
         setNote('');
         router.refresh();
-      });
-      return;
-    }
-
-    if (!accountId) {
-      setFieldErrors({ account_id: ['Select a wallet for this entry.'] });
-      setFormError('Select a wallet before saving.');
-      return;
-    }
-
-    startTransition(async () => {
-      const result = await createTransaction({
-        account_id: accountId,
-        category_id: categoryId ? categoryId : null,
-        type: activeTab,
-        amount_minor: amountMinor,
-        ...(isoOccurredAt ? { occurred_at: isoOccurredAt } : {}),
-        ...(trimmedNote ? { note: trimmedNote } : {}),
-      });
-
-      if (!result.success) {
-        setFormError(result.error);
-        if (result.fieldErrors) {
-          setFieldErrors(result.fieldErrors);
-        }
-        return;
+      } catch {
+        setFormError(
+          'Could not save transaction. Check your connection and try again.'
+        );
       }
-
-      const dialog = dialogRef.current;
-      if (dialog?.open) {
-        dialog.close();
-      }
-      setIsOpen(false);
-      setAmountInput('');
-      setNote('');
-      router.refresh();
     });
   }
 

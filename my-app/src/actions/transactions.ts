@@ -200,6 +200,7 @@ export async function createTransfer(
 
   revalidatePath('/dashboard');
   revalidatePath('/transactions');
+  revalidatePath('/budgets');
 
   return { success: true, data: { transfer_group_id: data } };
 }
@@ -226,22 +227,20 @@ export async function deleteTransfer(
     return { success: false, error: 'Unauthorized' };
   }
 
-  const { data, error } = await supabase
-    .from('transactions')
-    .delete()
-    .eq('transfer_group_id', parsed.data.transfer_group_id)
-    .eq('user_id', user.id)
-    .select('id');
+  const { data, error } = await supabase.rpc('delete_transfer', {
+    p_transfer_group_id: parsed.data.transfer_group_id,
+  });
 
   if (error) {
     return { success: false, error: error.message };
   }
-  if (!data || data.length === 0) {
+  if (!data || data === 0) {
     return { success: false, error: 'Transfer not found' };
   }
 
   revalidatePath('/dashboard');
   revalidatePath('/transactions');
+  revalidatePath('/budgets');
 
   return {
     success: true,

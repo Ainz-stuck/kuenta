@@ -12,6 +12,7 @@ import {
 } from '@/src/components/ui/FinanceChrome';
 import { formatMonthDisplay } from '@/src/lib/dates';
 import {
+  formatMinorDecimal,
   getBudgetPercent,
   getBudgetStatus,
   parseMoneyToMinor,
@@ -27,14 +28,6 @@ export interface BudgetListProps {
   month: string;
   currencyCode?: string;
   compact?: boolean;
-}
-
-function formatMinorToDecimalInput(minor: number): string {
-  const whole = Math.floor(minor / 100);
-  const frac = Math.abs(minor % 100)
-    .toString()
-    .padStart(2, '0');
-  return `${whole}.${frac}`;
 }
 
 export function BudgetList({
@@ -72,9 +65,12 @@ export function BudgetList({
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [isSaving, startSaveTransition] = useTransition();
   const [isDeleting, startDeleteTransition] = useTransition();
+
+  const isBusy = isSaving || isDeleting;
 
   const activeCategoryId = expenseCategories.some(
     (category) => category.id === selectedCategoryId
@@ -99,9 +95,13 @@ export function BudgetList({
   }
 
   function handleSelectForEdit(budget: MonthlyBudgetSummaryRow) {
+    if (isBusy) {
+      return;
+    }
+    setConfirmDeleteId(null);
     setEditingCategoryId(budget.category_id);
     setSelectedCategoryId(budget.category_id);
-    setLimitInput(formatMinorToDecimalInput(budget.limit_minor));
+    setLimitInput(formatMinorDecimal(budget.limit_minor));
     setThresholdInput(String(budget.alert_threshold_pct));
     setFormError(null);
     setFieldErrors({});
@@ -132,7 +132,7 @@ export function BudgetList({
 
   function handleSaveBudget(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isSaving || !activeCategoryId) {
+    if (isBusy || !activeCategoryId) {
       return;
     }
 
@@ -172,30 +172,36 @@ export function BudgetList({
     }
 
     startSaveTransition(async () => {
-      const result = await upsertBudget({
-        category_id: activeCategoryId,
-        month,
-        limit_minor: limitMinor,
-        alert_threshold_pct: parsedThreshold,
-      });
+      try {
+        const result = await upsertBudget({
+          category_id: activeCategoryId,
+          month,
+          limit_minor: limitMinor,
+          alert_threshold_pct: parsedThreshold,
+        });
 
-      if (!result.success) {
-        setFormError(result.error);
-        if (result.fieldErrors) {
-          setFieldErrors(result.fieldErrors);
+        if (!result.success) {
+          setFormError(result.error);
+          if (result.fieldErrors) {
+            setFieldErrors(result.fieldErrors);
+          }
+          return;
         }
-        return;
-      }
 
-      setEditingCategoryId(null);
-      setLimitInput('');
-      setThresholdInput('80');
-      router.refresh();
+        setEditingCategoryId(null);
+        setLimitInput('');
+        setThresholdInput('80');
+        router.refresh();
+      } catch {
+        setFormError(
+          'Could not save budget. Check your connection and try again.'
+        );
+      }
     });
   }
 
   function handleDeleteBudget(budgetId: string, categoryId: string) {
-    if (isDeleting) {
+    if (isBusy) {
       return;
     }
 
@@ -203,18 +209,26 @@ export function BudgetList({
     setDeletingId(budgetId);
 
     startDeleteTransition(async () => {
-      const result = await deleteBudget({ id: budgetId });
-      setDeletingId(null);
+      try {
+        const result = await deleteBudget({ id: budgetId });
 
-      if (!result.success) {
-        setActionError(result.error);
-        return;
-      }
+        if (!result.success) {
+          setActionError(result.error);
+          return;
+        }
 
-      if (editingCategoryId === categoryId) {
-        handleCancelEdit();
+        setConfirmDeleteId(null);
+        if (editingCategoryId === categoryId) {
+          handleCancelEdit();
+        }
+        router.refresh();
+      } catch {
+        setActionError(
+          'Could not delete budget. Check your connection and try again.'
+        );
+      } finally {
+        setDeletingId(null);
       }
-      router.refresh();
     });
   }
 
@@ -441,6 +455,7 @@ export function BudgetList({
               percent % 1 === 0 ? `${percent.toFixed(0)}%` : `${percent.toFixed(1)}%`;
             const meta = BUDGET_STATUS_META[status];
             const isOver = budget.remaining_minor < 0;
+            const isRowConfirming = !compact && confirmDeleteId === budget.budget_id;
             const isRowDeleting = isDeleting && deletingId === budget.budget_id;
             const isRowEditing = !compact && editingCategoryId === budget.category_id;
             const thresholdCaption =
@@ -455,7 +470,13 @@ export function BudgetList({
                 key={budget.budget_id}
                 className={`py-3.5 transition-colors duration-150 ${
                   compact ? 'px-0' : 'px-2 sm:px-3'
-                } ${isRowEditing ? 'bg-zinc-50' : ''}`}
+                } ${
+                  isRowConfirming
+                    ? 'bg-red-50/50'
+                    : isRowEditing
+                      ? 'bg-zinc-50'
+                      : ''
+                }`}
               >
                 <div className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5">
@@ -490,28 +511,58 @@ export function BudgetList({
                       </div>
 
                       {!compact ? (
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => handleSelectForEdit(budget)}
-                            disabled={isSaving || isRowDeleting}
-                            aria-label={`Edit ${budget.category_name} budget`}
-                            aria-pressed={isRowEditing}
-                            className="rounded-sm px-2 py-0.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleDeleteBudget(budget.budget_id, budget.category_id)
-                            }
-                            disabled={isRowDeleting}
-                            aria-label={`Delete ${budget.category_name} budget`}
-                            className="rounded-sm px-2 py-0.5 text-xs font-medium text-red-700 transition-colors duration-150 hover:bg-red-50 hover:text-red-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
-                          >
-                            {isRowDeleting ? 'Deleting...' : 'Delete'}
-                          </button>
+                        <div className="flex items-center gap-1.5">
+                          {isRowConfirming ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleDeleteBudget(
+                                    budget.budget_id,
+                                    budget.category_id
+                                  )
+                                }
+                                disabled={isBusy}
+                                aria-label={`Confirm delete ${budget.category_name} budget`}
+                                className="rounded-sm border border-red-300 bg-red-700 px-2 py-0.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                {isRowDeleting ? 'Deleting...' : 'Confirm'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                disabled={isBusy}
+                                className="rounded-sm border border-zinc-300 bg-white px-2 py-0.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                Cancel
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleSelectForEdit(budget)}
+                                disabled={isBusy}
+                                aria-label={`Edit ${budget.category_name} budget`}
+                                aria-pressed={isRowEditing}
+                                className="rounded-sm px-2 py-0.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActionError(null);
+                                  setConfirmDeleteId(budget.budget_id);
+                                }}
+                                disabled={isBusy}
+                                aria-label={`Delete ${budget.category_name} budget`}
+                                className="rounded-sm px-2 py-0.5 text-xs font-medium text-red-700 transition-colors duration-150 hover:bg-red-50 hover:text-red-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                Delete
+                              </button>
+                            </>
+                          )}
                         </div>
                       ) : null}
                     </div>
@@ -521,9 +572,10 @@ export function BudgetList({
                   <div className="flex items-center gap-3">
                     <div
                       role="progressbar"
-                      aria-valuenow={Math.round(percent)}
+                      aria-valuenow={Math.min(Math.round(percent), 100)}
                       aria-valuemin={0}
                       aria-valuemax={100}
+                      aria-valuetext={`${percentDisplay} used (${meta.label})`}
                       aria-label={`${budget.category_name} monthly budget: ${percentDisplay} used (${meta.label}), alert threshold at ${thresholdPct}%`}
                       className="relative h-2 flex-1 rounded-xs bg-zinc-100 ring-1 ring-inset ring-zinc-200/80"
                     >

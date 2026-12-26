@@ -194,6 +194,12 @@ export type Database = {
         };
         Returns: string;
       };
+      delete_transfer: {
+        Args: {
+          p_transfer_group_id: string;
+        };
+        Returns: number;
+      };
       get_monthly_budget_summary: {
         Args: {
           p_month: string;
@@ -246,7 +252,6 @@ export type Database = {
   };
 };
 
-export type ProfileRow = Database['public']['Tables']['profiles']['Row'];
 export type AccountRow = Database['public']['Tables']['accounts']['Row'];
 export type CategoryRow = Database['public']['Tables']['categories']['Row'];
 export type TransactionRow = Database['public']['Tables']['transactions']['Row'];
@@ -255,7 +260,3 @@ export type AccountBalanceRow =
   Database['public']['Functions']['get_account_balances']['Returns'][number];
 export type MonthlyBudgetSummaryRow =
   Database['public']['Functions']['get_monthly_budget_summary']['Returns'][number];
-export type MonthlyCashflowRow =
-  Database['public']['Functions']['get_monthly_cashflow']['Returns'][number];
-export type MonthlyCategorySpendRow =
-  Database['public']['Functions']['get_monthly_category_spend']['Returns'][number];

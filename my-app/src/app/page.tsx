@@ -340,9 +340,10 @@ export default function HomePage() {
 
                         <div
                           role="progressbar"
-                          aria-valuenow={Math.round(percent)}
+                          aria-valuenow={Math.min(Math.round(percent), 100)}
                           aria-valuemin={0}
                           aria-valuemax={100}
+                          aria-valuetext={`${percentLabel} used (${meta.label})`}
                           aria-label={`${budget.category} sample budget: ${percentLabel} used (${meta.label}), alert threshold at ${budget.thresholdPct}%`}
                           className="relative h-2 w-full rounded-xs bg-zinc-100 ring-1 ring-inset ring-zinc-200/80"
                         >
