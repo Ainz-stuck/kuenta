@@ -19,12 +19,9 @@ export interface WalletGridProps {
   currencyCode?: string;
 }
 
-const WALLET_TYPE_OPTIONS: { value: AccountType; label: string }[] = [
-  { value: 'cash', label: 'Cash' },
-  { value: 'bank', label: 'Bank' },
-  { value: 'e_wallet', label: 'E-Wallet' },
-  { value: 'credit_card', label: 'Credit Card' },
-];
+const WALLET_TYPE_OPTIONS: { value: AccountType; label: string }[] = (
+  Object.entries(WALLET_TYPE_LABELS) as [AccountType, string][]
+).map(([value, label]) => ({ value, label }));
 
 function normalizeWalletCopy(message: string): string {
   return message

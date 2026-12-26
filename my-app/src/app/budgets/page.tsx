@@ -122,10 +122,18 @@ async function BudgetsContent({
   const parsedMonthParam = rawMonthParam
     ? monthSchema.safeParse(rawMonthParam)
     : null;
+  const validMonthParam = parsedMonthParam?.success
+    ? parsedMonthParam.data
+    : null;
 
   const queryErrors: string[] = [];
 
-  const [profileResult, walletsResult, categoriesResult] = await Promise.all([
+  const [
+    profileResult,
+    walletsResult,
+    categoriesResult,
+    prefetchedBudgetsResult,
+  ] = await Promise.all([
     supabase
       .from('profiles')
       .select('currency_code, timezone')
@@ -135,6 +143,11 @@ async function BudgetsContent({
       .from('categories')
       .select('id, name, type')
       .order('name', { ascending: true }),
+    validMonthParam
+      ? supabase.rpc('get_monthly_budget_summary', {
+          p_month: validMonthParam,
+        })
+      : Promise.resolve(null),
   ]);
 
   if (profileResult.error) {
@@ -149,14 +162,13 @@ async function BudgetsContent({
 
   const currencyCode = profileResult.data?.currency_code?.trim() || DEFAULT_CURRENCY;
   const timezone = resolveSafeTimeZone(profileResult.data?.timezone);
-  const month =
-    parsedMonthParam && parsedMonthParam.success
-      ? parsedMonthParam.data
-      : getCurrentMonthInTimeZone(timezone);
+  const month = validMonthParam ?? getCurrentMonthInTimeZone(timezone);
 
-  const budgetsResult = await supabase.rpc('get_monthly_budget_summary', {
-    p_month: month,
-  });
+  const budgetsResult =
+    prefetchedBudgetsResult ??
+    (await supabase.rpc('get_monthly_budget_summary', {
+      p_month: month,
+    }));
 
   if (budgetsResult.error) {
     queryErrors.push(`Budgets: ${budgetsResult.error.message}`);
@@ -415,6 +427,7 @@ async function BudgetsContent({
 
         <section aria-label="Category budgets">
           <BudgetList
+            key={month}
             budgets={budgets}
             categories={categories}
             month={month}

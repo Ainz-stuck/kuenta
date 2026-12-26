@@ -59,6 +59,25 @@ export async function createTransaction(
     };
   }
 
+  if (parsed.data.category_id != null) {
+    const { data: matchingCategory, error: categoryError } = await supabase
+      .from('categories')
+      .select('id')
+      .eq('id', parsed.data.category_id)
+      .eq('type', parsed.data.type)
+      .maybeSingle();
+
+    if (categoryError) {
+      return { success: false, error: categoryError.message };
+    }
+    if (!matchingCategory) {
+      return {
+        success: false,
+        error: 'Selected category does not match transaction type',
+      };
+    }
+  }
+
   const payload: Database['public']['Tables']['transactions']['Insert'] = {
     user_id: user.id,
     account_id: parsed.data.account_id,

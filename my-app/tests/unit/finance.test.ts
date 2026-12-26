@@ -532,6 +532,10 @@ describe('auth-redirect.ts resolveSafeNextPath', () => {
       '//evil.example/dashboard',
       '/\\evil.example',
       '\\/evil.example',
+      '/\t/evil.com',
+      '/\n/evil.com',
+      '/\r/evil.com',
+      '/dashboard\n',
       'javascript:alert(1)',
     ]) {
       assert.equal(

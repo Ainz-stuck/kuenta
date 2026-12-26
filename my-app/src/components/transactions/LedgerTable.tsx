@@ -7,6 +7,7 @@ import {
   deleteTransaction,
   deleteTransfer,
 } from '@/src/actions/transactions';
+import { WALLET_TYPE_LABELS } from '@/src/components/ui/FinanceChrome';
 import { formatMoney } from '@/src/lib/money';
 import type {
   AccountType,
@@ -35,13 +36,6 @@ export interface LedgerTableProps {
   hasActiveFilters?: boolean;
   clearFiltersHref?: string;
 }
-
-const WALLET_TYPE_LABELS: Record<AccountType, string> = {
-  cash: 'Cash',
-  bank: 'Bank',
-  e_wallet: 'E-Wallet',
-  credit_card: 'Credit Card',
-};
 
 function formatDateParts(
   iso: string,

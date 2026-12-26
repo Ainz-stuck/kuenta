@@ -24,6 +24,10 @@ DECLARE
   v_spent_minor bigint;
   v_remaining_minor bigint;
   v_percent_used numeric;
+  v_income_minor bigint;
+  v_expense_minor bigint;
+  v_category_spend_minor bigint;
+  v_cashflow_total numeric;
   v_blocked boolean;
 BEGIN
   ---------------------------------------------------------------------------
@@ -218,6 +222,82 @@ BEGIN
       v_spent_minor, v_remaining_minor, v_percent_used;
   END IF;
 
+  -- Verify get_monthly_cashflow('2026-04', 6) returns 6 rows and excludes the 100000 transfer
+  SELECT COUNT(*) INTO v_count FROM public.get_monthly_cashflow('2026-04', 6);
+  IF v_count <> 6 THEN
+    RAISE EXCEPTION 'FAIL [2h]: Expected 6 cashflow rows for User A, found %', v_count;
+  END IF;
+
+  SELECT income_minor, expense_minor
+  INTO v_income_minor, v_expense_minor
+  FROM public.get_monthly_cashflow('2026-04', 6)
+  WHERE month = '2026-04';
+
+  IF NOT FOUND OR v_income_minor <> 0 OR v_expense_minor <> 125000 THEN
+    RAISE EXCEPTION 'FAIL [2i]: Unexpected 2026-04 cashflow (income=%, expense=%; expected 0, 125000)',
+      v_income_minor, v_expense_minor;
+  END IF;
+
+  -- Verify get_monthly_category_spend('2026-04') returns exact spend for User A's category (excluding transfer)
+  SELECT COUNT(*) INTO v_count FROM public.get_monthly_category_spend('2026-04');
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'FAIL [2j]: Expected 1 category spend row for User A, found %', v_count;
+  END IF;
+
+  SELECT amount_minor
+  INTO v_category_spend_minor
+  FROM public.get_monthly_category_spend('2026-04')
+  WHERE category_id = v_a_cat_id;
+
+  IF NOT FOUND OR v_category_spend_minor <> 125000 THEN
+    RAISE EXCEPTION 'FAIL [2k]: Unexpected category spend for Audit Coffee (got %, expected 125000)',
+      v_category_spend_minor;
+  END IF;
+
+  -- Insert Asia/Manila month-boundary expense: 2026-03-31 16:30+00 = 2026-04-01 00:30 Asia/Manila
+  INSERT INTO public.transactions (
+    user_id, account_id, category_id, type, amount_minor, occurred_at, note
+  )
+  VALUES (
+    v_user_a,
+    v_a_gcash_id,
+    NULL,
+    'expense'::public.transaction_type,
+    25000,
+    TIMESTAMPTZ '2026-03-31 16:30:00+00',
+    'Manila boundary expense'
+  );
+
+  SELECT income_minor, expense_minor
+  INTO v_income_minor, v_expense_minor
+  FROM public.get_monthly_cashflow('2026-04', 6)
+  WHERE month = '2026-03';
+
+  IF NOT FOUND OR v_income_minor <> 0 OR v_expense_minor <> 0 THEN
+    RAISE EXCEPTION 'FAIL [2l]: Manila-boundary expense leaked into 2026-03 (income=%, expense=%)',
+      v_income_minor, v_expense_minor;
+  END IF;
+
+  SELECT income_minor, expense_minor
+  INTO v_income_minor, v_expense_minor
+  FROM public.get_monthly_cashflow('2026-04', 6)
+  WHERE month = '2026-04';
+
+  IF NOT FOUND OR v_income_minor <> 0 OR v_expense_minor <> 150000 THEN
+    RAISE EXCEPTION 'FAIL [2m]: Manila-boundary expense missing from 2026-04 (income=%, expense=%; expected 0, 150000)',
+      v_income_minor, v_expense_minor;
+  END IF;
+
+  SELECT amount_minor
+  INTO v_category_spend_minor
+  FROM public.get_monthly_category_spend('2026-04')
+  WHERE category_id IS NULL;
+
+  IF NOT FOUND OR v_category_spend_minor <> 25000 THEN
+    RAISE EXCEPTION 'FAIL [2n]: Manila-boundary uncategorized spend missing from 2026-04 (got %, expected 25000)',
+      v_category_spend_minor;
+  END IF;
+
   ---------------------------------------------------------------------------
   -- 3. Impersonate User B: Strict Cross-User Isolation & Preset Protection
   ---------------------------------------------------------------------------
@@ -270,6 +350,18 @@ BEGIN
   SELECT COUNT(*) INTO v_count FROM public.get_monthly_budget_summary('2026-04');
   IF v_count <> 0 THEN
     RAISE EXCEPTION 'FAIL [3h]: User B saw % rows via get_monthly_budget_summary()', v_count;
+  END IF;
+
+  SELECT COALESCE(SUM(income_minor + expense_minor), 0)
+  INTO v_cashflow_total
+  FROM public.get_monthly_cashflow('2026-04', 6);
+  IF v_cashflow_total <> 0 THEN
+    RAISE EXCEPTION 'FAIL [3h1]: User B saw non-zero cashflow total (%) via get_monthly_cashflow()', v_cashflow_total;
+  END IF;
+
+  SELECT COUNT(*) INTO v_count FROM public.get_monthly_category_spend('2026-04');
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [3h2]: User B saw % rows via get_monthly_category_spend()', v_count;
   END IF;
 
   -- 3.2 INSERT isolation: forging User A's user_id must raise 42501 (insufficient_privilege)

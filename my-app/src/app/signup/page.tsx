@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { AuthForm } from '@/src/components/auth/AuthForm'
+import { BrandMark } from '@/src/components/ui/FinanceChrome'
 
 export const metadata: Metadata = {
   title: 'Sign up — Kuenta',
@@ -16,20 +17,7 @@ export default function SignupPage() {
             href="/"
             className="inline-flex items-center gap-2 rounded-sm text-base font-semibold tracking-tight text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
           >
-            <svg
-              className="h-5 w-5 text-emerald-900"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.75}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="3" y="4" width="18" height="16" rx="2" />
-              <line x1="3" y1="10" x2="21" y2="10" />
-              <line x1="8" y1="15" x2="12" y2="15" />
-            </svg>
+            <BrandMark />
             <span>Kuenta</span>
           </Link>
 

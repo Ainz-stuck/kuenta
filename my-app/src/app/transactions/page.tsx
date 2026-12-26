@@ -287,6 +287,7 @@ async function LedgerWorkspace({
       )
       .order('occurred_at', { ascending: false })
       .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
   ).range(rangeFrom, rangeTo);
 
   if (txRes.error?.code === 'PGRST103' && currentPage > 1) {
