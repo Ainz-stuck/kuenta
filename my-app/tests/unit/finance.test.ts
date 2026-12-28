@@ -1,167 +1,135 @@
-import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import * as nodeModule from 'node:module';
-import { describe, it } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import type * as AuthCallbackRouteModule from '../../src/app/auth/callback/route';
-import type * as AuthRedirectModule from '../../src/lib/auth-redirect';
-import type * as CsvModule from '../../src/lib/csv';
-import type * as DatesModule from '../../src/lib/dates';
-import type * as MoneyModule from '../../src/lib/money';
-import type * as TransactionFiltersModule from '../../src/lib/transaction-filters';
-import type * as ValidatorsModule from '../../src/lib/validators/finance';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
 
-const APP_ROOT_URL = new URL('../../', import.meta.url);
+const mockExchangeCodeForSession = vi.fn();
+const mockVerifyOtp = vi.fn();
 
-type ResolveHook = (
-  specifier: string,
-  context: Record<string, unknown>,
-  nextResolve: (
-    specifier: string,
-    context?: Record<string, unknown>
-  ) => { url: string }
-) => { url: string };
+vi.mock('@/src/lib/supabase/server', () => ({
+  createClient: vi.fn(async () => ({
+    auth: {
+      exchangeCodeForSession: mockExchangeCodeForSession,
+      verifyOtp: mockVerifyOtp,
+    },
+  })),
+}));
 
-const registerHooks = (
-  nodeModule as unknown as {
-    registerHooks?: (hooks: { resolve: ResolveHook }) => void;
-  }
-).registerHooks;
-
-registerHooks?.({
-  resolve(specifier, context, nextResolve) {
-    if (specifier.startsWith('@/')) {
-      const targetUrl = new URL(specifier.slice(2), APP_ROOT_URL);
-      const targetPath = fileURLToPath(targetUrl);
-      if (existsSync(`${targetPath}.ts`)) {
-        return nextResolve(pathToFileURL(`${targetPath}.ts`).href, context);
-      }
-      if (existsSync(targetPath)) {
-        return nextResolve(targetUrl.href, context);
-      }
-    }
-    if (specifier === 'next/server' || specifier === 'next/headers') {
-      return nextResolve(`${specifier}.js`, context);
-    }
-    return nextResolve(specifier, context);
-  },
-});
-
-const { NextRequest } = (await import('next/server')) as typeof import('next/server');
-
-const {
-  parseMoneyToMinor,
-  getCurrencySymbol,
+import { GET as authCallbackGet } from '@/src/app/auth/callback/route';
+import { resolveSafeNextPath } from '@/src/lib/auth-redirect';
+import { formatCsvRow, sanitizeCsvCell } from '@/src/lib/csv';
+import {
+  COMMON_TIMEZONES,
+  DEFAULT_CURRENCY,
+  DEFAULT_TIMEZONE,
+  escapeIlikePattern,
+  formatDateTimeLocalInTimeZone,
+  formatLedgerShortDate,
+  formatMonthDisplay,
+  formatOccurredAtLocal,
+  getCurrentMonthInTimeZone,
+  getMonthBoundsUtcIso,
+  resolveSafeTimeZone,
+  shiftMonth,
+  zonedDateTimeLocalToUtcIso,
+  zonedMonthStartToUtcIso,
+} from '@/src/lib/dates';
+import { mapDbError } from '@/src/lib/db-errors';
+import {
   formatMinorDecimal,
   formatMoney,
   getBudgetPercent,
   getBudgetStatus,
-} = (await import(
-  new URL('../../src/lib/money.ts', import.meta.url).href
-)) as typeof MoneyModule;
-
-const {
+  getCurrencySymbol,
+  MAX_MONETARY_MINOR,
+  parseMoneyToMinor,
+  resolveSafeCurrencyCode,
+  SUPPORTED_CURRENCIES,
+} from '@/src/lib/money';
+import {
   applyTransactionFilters,
   applyTransactionSort,
   buildKeysetCursorOr,
-} = (await import(
-  new URL('../../src/lib/transaction-filters.ts', import.meta.url).href
-)) as typeof TransactionFiltersModule;
-
-const { GET: authCallbackGet } = (await import(
-  new URL('../../src/app/auth/callback/route.ts', import.meta.url).href
-)) as typeof AuthCallbackRouteModule;
-
-const {
-  monthSchema,
+} from '@/src/lib/transaction-filters';
+import {
+  buildTransferLegsByGroup,
+  findTransferCounterpart,
+  resolveTransferTitle,
+} from '@/src/lib/transfer-helpers';
+import {
   createAccountSchema,
+  createCategorySchema,
   createTransactionSchema,
   createTransferSchema,
-  upsertBudgetSchema,
+  monthSchema,
   toFieldErrors,
-} = (await import(
-  new URL('../../src/lib/validators/finance.ts', import.meta.url).href
-)) as typeof ValidatorsModule;
-
-const { sanitizeCsvCell, formatCsvRow } = (await import(
-  new URL('../../src/lib/csv.ts', import.meta.url).href
-)) as typeof CsvModule;
-
-const {
-  DEFAULT_TIMEZONE,
-  DEFAULT_CURRENCY,
-  resolveSafeTimeZone,
-  getCurrentMonthInTimeZone,
-  shiftMonth,
-  formatMonthDisplay,
-  zonedMonthStartToUtcIso,
-  getMonthBoundsUtcIso,
-  formatOccurredAtLocal,
-  formatLedgerShortDate,
-  escapeIlikePattern,
-} = (await import(
-  new URL('../../src/lib/dates.ts', import.meta.url).href
-)) as typeof DatesModule;
-
-const { resolveSafeNextPath } = (await import(
-  new URL('../../src/lib/auth-redirect.ts', import.meta.url).href
-)) as typeof AuthRedirectModule;
+  updateCategorySchema,
+  updateProfileSchema,
+  updateTransactionSchema,
+  updateTransferSchema,
+  upsertBudgetSchema,
+} from '@/src/lib/validators/finance';
 
 const UUID_A = '11111111-1111-4111-8111-111111111111';
 const UUID_B = '22222222-2222-4222-8222-222222222222';
 const UUID_CAT = '33333333-3333-4333-8333-333333333333';
+const UUID_TX = '44444444-4444-4444-8444-444444444444';
+const UUID_GROUP = '55555555-5555-4555-8555-555555555555';
 
-describe('parseMoneyToMinor', () => {
+afterEach(() => {
+  vi.restoreAllMocks();
+  mockExchangeCodeForSession.mockReset();
+  mockVerifyOtp.mockReset();
+});
+
+describe('parseMoneyToMinor & MAX_MONETARY_MINOR', () => {
   it('parses valid decimal currency strings including comma-grouped thousands into exact integer minor units', () => {
-    assert.equal(parseMoneyToMinor('0.1'), 10);
-    assert.equal(parseMoneyToMinor('19.99'), 1999);
-    assert.equal(parseMoneyToMinor('150.50'), 15050);
-    assert.equal(parseMoneyToMinor('100'), 10000);
-    assert.equal(parseMoneyToMinor('  42.05  '), 4205);
-    assert.equal(parseMoneyToMinor('0.01'), 1);
-    assert.equal(parseMoneyToMinor('1,500.00'), 150000);
-    assert.equal(parseMoneyToMinor('1,000,000.5'), 100000050);
-    assert.equal(parseMoneyToMinor('1000.50'), 100050);
+    expect(parseMoneyToMinor('0.1')).toBe(10);
+    expect(parseMoneyToMinor('19.99')).toBe(1999);
+    expect(parseMoneyToMinor('150.50')).toBe(15050);
+    expect(parseMoneyToMinor('100')).toBe(10000);
+    expect(parseMoneyToMinor('  42.05  ')).toBe(4205);
+    expect(parseMoneyToMinor('0.01')).toBe(1);
+    expect(parseMoneyToMinor('1,500.00')).toBe(150000);
+    expect(parseMoneyToMinor('1,000,000.5')).toBe(100000050);
+    expect(parseMoneyToMinor('1000.50')).toBe(100050);
   });
 
   it('supports zero only when allowZero is true', () => {
-    assert.equal(parseMoneyToMinor('0', { allowZero: true }), 0);
-    assert.equal(parseMoneyToMinor('0.0', { allowZero: true }), 0);
-    assert.equal(parseMoneyToMinor('0.00', { allowZero: true }), 0);
+    expect(parseMoneyToMinor('0', { allowZero: true })).toBe(0);
+    expect(parseMoneyToMinor('0.0', { allowZero: true })).toBe(0);
+    expect(parseMoneyToMinor('0.00', { allowZero: true })).toBe(0);
 
-    assert.throws(() => parseMoneyToMinor('0'), /greater than zero/);
-    assert.throws(() => parseMoneyToMinor('0.00'), /greater than zero/);
-    assert.throws(
-      () => parseMoneyToMinor('0', { allowZero: false }),
+    expect(() => parseMoneyToMinor('0')).toThrow(/greater than zero/);
+    expect(() => parseMoneyToMinor('0.00')).toThrow(/greater than zero/);
+    expect(() => parseMoneyToMinor('0', { allowZero: false })).toThrow(
       /greater than zero/
     );
   });
 
-  it('supports negative values only when allowNegative is true', () => {
-    assert.equal(parseMoneyToMinor('-10', { allowNegative: true }), -1000);
-    assert.equal(parseMoneyToMinor('-0.01', { allowNegative: true }), -1);
-    assert.equal(
-      parseMoneyToMinor('-8,320.25', { allowNegative: true }),
+  it('supports negative values only when allowNegative is true and enforces MAX_MONETARY_MINOR ceiling', () => {
+    expect(MAX_MONETARY_MINOR).toBe(1_000_000_000_000);
+    expect(parseMoneyToMinor('-10', { allowNegative: true })).toBe(-1000);
+    expect(parseMoneyToMinor('-0.01', { allowNegative: true })).toBe(-1);
+    expect(parseMoneyToMinor('-8,320.25', { allowNegative: true })).toBe(
       -832025
     );
-    assert.equal(
-      parseMoneyToMinor('-90071992547409.91', { allowNegative: true }),
-      -Number.MAX_SAFE_INTEGER
-    );
+    expect(parseMoneyToMinor('10000000000.00')).toBe(MAX_MONETARY_MINOR);
+    expect(
+      parseMoneyToMinor('-10000000000.00', { allowNegative: true })
+    ).toBe(-MAX_MONETARY_MINOR);
 
-    assert.throws(() => parseMoneyToMinor('-10'), /greater than zero/);
-    assert.throws(() => parseMoneyToMinor('-0.01'), /greater than zero/);
-    assert.throws(
-      () => parseMoneyToMinor('-10', { allowZero: true }),
+    expect(() => parseMoneyToMinor('-10')).toThrow(/greater than zero/);
+    expect(() => parseMoneyToMinor('-0.01')).toThrow(/greater than zero/);
+    expect(() => parseMoneyToMinor('-10', { allowZero: true })).toThrow(
       /cannot be negative/
     );
-    assert.throws(
-      () => parseMoneyToMinor('-90071992547409.92', { allowNegative: true }),
-      /maximum safe integer/
-    );
+    expect(() => parseMoneyToMinor('10000000000.01')).toThrow();
+    expect(() =>
+      parseMoneyToMinor('-10000000000.01', { allowNegative: true })
+    ).toThrow();
+    expect(() => parseMoneyToMinor('99999999999999999.99')).toThrow();
   });
 
-  it('rejects invalid formats, malformed commas, >2 decimals, and unsafe integer overflows', () => {
+  it('rejects invalid formats, malformed commas, and >2 decimals', () => {
     for (const invalid of [
       '',
       '   ',
@@ -179,44 +147,47 @@ describe('parseMoneyToMinor', () => {
       'NaN',
       'Infinity',
     ]) {
-      assert.throws(
-        () => parseMoneyToMinor(invalid),
-        /valid decimal/,
-        `expected "${invalid}" to throw`
-      );
+      expect(() => parseMoneyToMinor(invalid)).toThrow(/valid decimal/);
     }
-
-    // Number.MAX_SAFE_INTEGER = 9007199254740991 -> 90071992547409.91 is max safe
-    assert.equal(parseMoneyToMinor('90071992547409.91'), Number.MAX_SAFE_INTEGER);
-    assert.throws(
-      () => parseMoneyToMinor('90071992547409.92'),
-      /maximum safe integer/
-    );
-    assert.throws(
-      () => parseMoneyToMinor('99999999999999999.99'),
-      /maximum safe integer/
-    );
   });
 });
 
-describe('formatMoney', () => {
+describe('resolveSafeCurrencyCode & formatMoney', () => {
+  it('resolves supported currency codes case-insensitively and falls back to PHP', () => {
+    expect(SUPPORTED_CURRENCIES.length).toBe(10);
+    expect(resolveSafeCurrencyCode('PHP')).toBe('PHP');
+    expect(resolveSafeCurrencyCode('  usd  ')).toBe('USD');
+    expect(resolveSafeCurrencyCode('sgd')).toBe('SGD');
+    expect(resolveSafeCurrencyCode('EUR')).toBe('EUR');
+    expect(resolveSafeCurrencyCode(null)).toBe('PHP');
+    expect(resolveSafeCurrencyCode(undefined)).toBe('PHP');
+    expect(resolveSafeCurrencyCode('')).toBe('PHP');
+    expect(resolveSafeCurrencyCode('JPY')).toBe('PHP');
+    expect(resolveSafeCurrencyCode('INVALID')).toBe('PHP');
+    expect(resolveSafeCurrencyCode('123')).toBe('PHP');
+  });
+
   it('formats PHP currency with ₱ symbol for positive, zero, negative, and BigInt values', () => {
-    assert.equal(formatMoney(15050), '₱150.50');
-    assert.equal(formatMoney(1999), '₱19.99');
-    assert.equal(formatMoney(0), '₱0.00');
-    assert.equal(formatMoney(-25075), '-₱250.75');
-    assert.equal(
-      formatMoney(BigInt('123456789012345678')),
+    expect(formatMoney(15050)).toBe('₱150.50');
+    expect(formatMoney(1999)).toBe('₱19.99');
+    expect(formatMoney(0)).toBe('₱0.00');
+    expect(formatMoney(-25075)).toBe('-₱250.75');
+    expect(formatMoney(BigInt('123456789012345678'))).toBe(
       '₱1,234,567,890,123,456.78'
     );
-    assert.equal(formatMoney(BigInt(-100)), '-₱1.00');
+    expect(formatMoney(BigInt(-100))).toBe('-₱1.00');
+  });
+
+  it('falls back safely to PHP when formatMoney receives an invalid currency code', () => {
+    expect(formatMoney(15050, 'INVALID')).toBe('₱150.50');
+    expect(formatMoney(15050, '   ')).toBe('₱150.50');
+    expect(formatMoney(15050, '123')).toBe('₱150.50');
   });
 
   it('rejects non-safe-integer number inputs', () => {
-    assert.throws(() => formatMoney(12.34), /safe integer/);
-    assert.throws(() => formatMoney(Number.NaN), /safe integer/);
-    assert.throws(
-      () => formatMoney(Number.MAX_SAFE_INTEGER + 1),
+    expect(() => formatMoney(12.34)).toThrow(/safe integer/);
+    expect(() => formatMoney(Number.NaN)).toThrow(/safe integer/);
+    expect(() => formatMoney(Number.MAX_SAFE_INTEGER + 1)).toThrow(
       /safe integer/
     );
   });
@@ -224,164 +195,231 @@ describe('formatMoney', () => {
 
 describe('getBudgetPercent & getBudgetStatus', () => {
   it('computes rounded utilization percentages including boundary and zero-limit cases', () => {
-    assert.equal(getBudgetPercent(0, 10000), 0);
-    assert.equal(getBudgetPercent(7999, 10000), 79.99);
-    assert.equal(getBudgetPercent(8000, 10000), 80);
-    assert.equal(getBudgetPercent(9999, 10000), 99.99);
-    assert.equal(getBudgetPercent(10000, 10000), 100);
-    assert.equal(getBudgetPercent(12000, 10000), 120);
-    assert.equal(getBudgetPercent(0, 0), 0);
-    assert.equal(getBudgetPercent(500, 0), 100);
-    assert.equal(getBudgetPercent(-100, 10000), 0);
+    expect(getBudgetPercent(0, 10000)).toBe(0);
+    expect(getBudgetPercent(7999, 10000)).toBe(79.99);
+    expect(getBudgetPercent(8000, 10000)).toBe(80);
+    expect(getBudgetPercent(9999, 10000)).toBe(99.99);
+    expect(getBudgetPercent(10000, 10000)).toBe(100);
+    expect(getBudgetPercent(12000, 10000)).toBe(120);
+    expect(getBudgetPercent(0, 0)).toBe(0);
+    expect(getBudgetPercent(500, 0)).toBe(100);
+    expect(getBudgetPercent(-100, 10000)).toBe(0);
   });
 
   it('evaluates budget statuses accurately at default 80%, custom threshold, and zero limit', () => {
-    assert.equal(getBudgetStatus(0, 10000), 'ok');
-    assert.equal(getBudgetStatus(7999, 10000), 'ok');
-    assert.equal(getBudgetStatus(8000, 10000), 'warning');
-    assert.equal(getBudgetStatus(9999, 10000), 'warning');
-    assert.equal(getBudgetStatus(10000, 10000), 'exceeded');
-    assert.equal(getBudgetStatus(12000, 10000), 'exceeded');
+    expect(getBudgetStatus(0, 10000)).toBe('ok');
+    expect(getBudgetStatus(7999, 10000)).toBe('ok');
+    expect(getBudgetStatus(8000, 10000)).toBe('warning');
+    expect(getBudgetStatus(9999, 10000)).toBe('warning');
+    expect(getBudgetStatus(10000, 10000)).toBe('exceeded');
+    expect(getBudgetStatus(12000, 10000)).toBe('exceeded');
 
-    // Custom threshold (e.g. 50% and 95%)
-    assert.equal(getBudgetStatus(4999, 10000, 50), 'ok');
-    assert.equal(getBudgetStatus(5000, 10000, 50), 'warning');
-    assert.equal(getBudgetStatus(9499, 10000, 95), 'ok');
-    assert.equal(getBudgetStatus(9500, 10000, 95), 'warning');
-    assert.equal(getBudgetStatus(10000, 10000, 95), 'exceeded');
+    expect(getBudgetStatus(4999, 10000, 50)).toBe('ok');
+    expect(getBudgetStatus(5000, 10000, 50)).toBe('warning');
+    expect(getBudgetStatus(9499, 10000, 95)).toBe('ok');
+    expect(getBudgetStatus(9500, 10000, 95)).toBe('warning');
+    expect(getBudgetStatus(10000, 10000, 95)).toBe('exceeded');
 
-    // Zero limit
-    assert.equal(getBudgetStatus(0, 0), 'ok');
-    assert.equal(getBudgetStatus(1, 0), 'exceeded');
+    expect(getBudgetStatus(0, 0)).toBe('ok');
+    expect(getBudgetStatus(1, 0)).toBe('exceeded');
   });
 });
 
 describe('finance.ts Zod schemas', () => {
   it('validates monthSchema YYYY-MM format', () => {
-    assert.equal(monthSchema.safeParse('2026-01').success, true);
-    assert.equal(monthSchema.safeParse('2026-12').success, true);
-    assert.equal(monthSchema.safeParse('2026-00').success, false);
-    assert.equal(monthSchema.safeParse('2026-13').success, false);
-    assert.equal(monthSchema.safeParse('2026-1').success, false);
-    assert.equal(monthSchema.safeParse('26-04').success, false);
-    assert.equal(monthSchema.safeParse('2026-04-01').success, false);
+    expect(monthSchema.safeParse('2026-01').success).toBe(true);
+    expect(monthSchema.safeParse('2026-12').success).toBe(true);
+    expect(monthSchema.safeParse('2026-00').success).toBe(false);
+    expect(monthSchema.safeParse('2026-13').success).toBe(false);
+    expect(monthSchema.safeParse('2026-1').success).toBe(false);
+    expect(monthSchema.safeParse('26-04').success).toBe(false);
+    expect(monthSchema.safeParse('2026-04-01').success).toBe(false);
   });
 
-  it('validates createAccountSchema', () => {
+  it('validates createAccountSchema including MAX_MONETARY_MINOR bounds', () => {
     const valid = createAccountSchema.safeParse({
       name: '  GCash  ',
       type: 'e_wallet',
     });
-    assert.equal(valid.success, true);
+    expect(valid.success).toBe(true);
     if (valid.success) {
-      assert.equal(valid.data.name, 'GCash');
-      assert.equal(valid.data.initial_balance_minor, 0);
+      expect(valid.data.name).toBe('GCash');
+      expect(valid.data.initial_balance_minor).toBe(0);
     }
 
-    assert.equal(
+    expect(
       createAccountSchema.safeParse({
         name: 'Credit Card',
         type: 'credit_card',
         initial_balance_minor: -50000,
-      }).success,
-      true
-    );
+      }).success
+    ).toBe(true);
 
-    assert.equal(
-      createAccountSchema.safeParse({ name: '   ', type: 'cash' }).success,
-      false
-    );
-    assert.equal(
-      createAccountSchema.safeParse({ name: 'Crypto', type: 'crypto' }).success,
-      false
-    );
-    assert.equal(
+    expect(
+      createAccountSchema.safeParse({
+        name: 'Vault',
+        type: 'bank',
+        initial_balance_minor: MAX_MONETARY_MINOR + 1,
+      }).success
+    ).toBe(false);
+
+    expect(
+      createAccountSchema.safeParse({
+        name: 'Overdrawn',
+        type: 'credit_card',
+        initial_balance_minor: -MAX_MONETARY_MINOR - 1,
+      }).success
+    ).toBe(false);
+
+    expect(
+      createAccountSchema.safeParse({ name: '   ', type: 'cash' }).success
+    ).toBe(false);
+    expect(
+      createAccountSchema.safeParse({ name: 'Crypto', type: 'crypto' }).success
+    ).toBe(false);
+    expect(
       createAccountSchema.safeParse({
         name: 'Bank',
         type: 'bank',
         initial_balance_minor: 12.5,
-      }).success,
-      false
-    );
+      }).success
+    ).toBe(false);
   });
 
-  it('validates createTransactionSchema', () => {
-    const valid = createTransactionSchema.safeParse({
-      account_id: UUID_A,
-      category_id: UUID_CAT,
-      type: 'expense',
-      amount_minor: 15050,
-      occurred_at: '2026-04-15T12:00:00+08:00',
-      note: 'Lunch',
-    });
-    assert.equal(valid.success, true);
+  it('validates createTransactionSchema & updateTransactionSchema', () => {
+    expect(
+      createTransactionSchema.safeParse({
+        account_id: UUID_A,
+        category_id: UUID_CAT,
+        type: 'expense',
+        amount_minor: 15050,
+        occurred_at: '2026-04-15T12:00:00+08:00',
+        note: 'Lunch',
+      }).success
+    ).toBe(true);
 
-    // Rejects transfer type (must use createTransferSchema), zero/negative amount, invalid UUID
-    assert.equal(
+    expect(
       createTransactionSchema.safeParse({
         account_id: UUID_A,
         type: 'transfer',
         amount_minor: 1000,
-      }).success,
-      false
-    );
-    assert.equal(
+      }).success
+    ).toBe(false);
+    expect(
       createTransactionSchema.safeParse({
         account_id: UUID_A,
         type: 'expense',
         amount_minor: 0,
-      }).success,
-      false
-    );
-    assert.equal(
+      }).success
+    ).toBe(false);
+    expect(
       createTransactionSchema.safeParse({
         account_id: UUID_A,
         type: 'income',
         amount_minor: -100,
-      }).success,
-      false
-    );
-    assert.equal(
+      }).success
+    ).toBe(false);
+    expect(
+      createTransactionSchema.safeParse({
+        account_id: UUID_A,
+        type: 'expense',
+        amount_minor: MAX_MONETARY_MINOR + 1,
+      }).success
+    ).toBe(false);
+    expect(
       createTransactionSchema.safeParse({
         account_id: 'not-a-uuid',
         type: 'expense',
         amount_minor: 100,
-      }).success,
-      false
-    );
+      }).success
+    ).toBe(false);
+
+    expect(
+      updateTransactionSchema.safeParse({
+        id: UUID_TX,
+        account_id: UUID_A,
+        category_id: null,
+        type: 'income',
+        amount_minor: 5000,
+        occurred_at: '2026-04-15T12:00:00.000Z',
+        note: 'Refund',
+      }).success
+    ).toBe(true);
+
+    expect(
+      updateTransactionSchema.safeParse({
+        id: 'bad-id',
+        account_id: UUID_A,
+        type: 'expense',
+        amount_minor: 5000,
+        occurred_at: '2026-04-15T12:00:00.000Z',
+      }).success
+    ).toBe(false);
+
+    expect(
+      updateTransactionSchema.safeParse({
+        id: UUID_TX,
+        account_id: UUID_A,
+        type: 'transfer',
+        amount_minor: 5000,
+        occurred_at: '2026-04-15T12:00:00.000Z',
+      }).success
+    ).toBe(false);
   });
 
-  it('validates createTransferSchema and rejects same-account transfers', () => {
-    const valid = createTransferSchema.safeParse({
-      from_account_id: UUID_A,
-      to_account_id: UUID_B,
-      amount_minor: 25000,
-      note: 'Top up GCash',
-    });
-    assert.equal(valid.success, true);
+  it('validates createTransferSchema & updateTransferSchema and rejects same-account transfers', () => {
+    expect(
+      createTransferSchema.safeParse({
+        from_account_id: UUID_A,
+        to_account_id: UUID_B,
+        amount_minor: 25000,
+        note: 'Top up GCash',
+      }).success
+    ).toBe(true);
 
     const sameAccount = createTransferSchema.safeParse({
       from_account_id: UUID_A,
       to_account_id: UUID_A,
       amount_minor: 25000,
     });
-    assert.equal(sameAccount.success, false);
+    expect(sameAccount.success).toBe(false);
     if (!sameAccount.success) {
-      assert.match(
-        sameAccount.error.issues[0]?.message ?? '',
+      expect(sameAccount.error.issues[0]?.message ?? '').toMatch(
         /must be different/
       );
-      assert.deepEqual(sameAccount.error.issues[0]?.path, ['to_account_id']);
+      expect(sameAccount.error.issues[0]?.path).toEqual(['to_account_id']);
     }
 
-    assert.equal(
+    expect(
       createTransferSchema.safeParse({
         from_account_id: UUID_A,
         to_account_id: UUID_B,
         amount_minor: 0,
-      }).success,
-      false
-    );
+      }).success
+    ).toBe(false);
+
+    expect(
+      updateTransferSchema.safeParse({
+        transfer_group_id: UUID_GROUP,
+        from_account_id: UUID_A,
+        to_account_id: UUID_B,
+        amount_minor: 30000,
+        occurred_at: '2026-04-15T12:00:00.000Z',
+        note: 'Adjusted transfer',
+      }).success
+    ).toBe(true);
+
+    const sameUpdate = updateTransferSchema.safeParse({
+      transfer_group_id: UUID_GROUP,
+      from_account_id: UUID_A,
+      to_account_id: UUID_A,
+      amount_minor: 30000,
+      occurred_at: '2026-04-15T12:00:00.000Z',
+    });
+    expect(sameUpdate.success).toBe(false);
+    if (!sameUpdate.success) {
+      expect(sameUpdate.error.issues[0]?.path).toEqual(['to_account_id']);
+    }
   });
 
   it('validates upsertBudgetSchema bounds and defaults', () => {
@@ -390,89 +428,162 @@ describe('finance.ts Zod schemas', () => {
       month: '2026-04',
       limit_minor: 500000,
     });
-    assert.equal(withDefault.success, true);
+    expect(withDefault.success).toBe(true);
     if (withDefault.success) {
-      assert.equal(withDefault.data.alert_threshold_pct, 80);
+      expect(withDefault.data.alert_threshold_pct).toBe(80);
     }
 
-    assert.equal(
+    expect(
       upsertBudgetSchema.safeParse({
         category_id: UUID_CAT,
         month: '2026-04',
         limit_minor: 1,
         alert_threshold_pct: 1,
-      }).success,
-      true
-    );
-    assert.equal(
+      }).success
+    ).toBe(true);
+    expect(
       upsertBudgetSchema.safeParse({
         category_id: UUID_CAT,
         month: '2026-04',
         limit_minor: 1,
         alert_threshold_pct: 100,
-      }).success,
-      true
-    );
+      }).success
+    ).toBe(true);
 
-    assert.equal(
+    expect(
       upsertBudgetSchema.safeParse({
         category_id: UUID_CAT,
         month: '2026-04',
         limit_minor: 500000,
         alert_threshold_pct: 0,
-      }).success,
-      false
-    );
-    assert.equal(
+      }).success
+    ).toBe(false);
+    expect(
       upsertBudgetSchema.safeParse({
         category_id: UUID_CAT,
         month: '2026-04',
         limit_minor: 500000,
         alert_threshold_pct: 101,
-      }).success,
-      false
-    );
-    assert.equal(
+      }).success
+    ).toBe(false);
+    expect(
       upsertBudgetSchema.safeParse({
         category_id: UUID_CAT,
         month: '2026-04',
         limit_minor: 0,
         alert_threshold_pct: 80,
-      }).success,
-      false
-    );
+      }).success
+    ).toBe(false);
+  });
+
+  it('validates createCategorySchema, updateCategorySchema, and updateProfileSchema', () => {
+    expect(
+      createCategorySchema.safeParse({
+        name: '  Coffee  ',
+        type: 'expense',
+        color: '#064e3b',
+      }).success
+    ).toBe(true);
+
+    expect(
+      createCategorySchema.safeParse({
+        name: 'White Cat',
+        type: 'expense',
+        color: '#ffffff',
+      }).success
+    ).toBe(false);
+
+    expect(
+      createCategorySchema.safeParse({
+        name: 'Near White',
+        type: 'expense',
+        color: '#fafafa',
+      }).success
+    ).toBe(false);
+
+    expect(
+      createCategorySchema.safeParse({
+        name: 'Invalid Hex',
+        type: 'income',
+        color: 'emerald',
+      }).success
+    ).toBe(false);
+
+    expect(
+      createCategorySchema.safeParse({
+        name: '   ',
+        type: 'expense',
+        color: '#0f766e',
+      }).success
+    ).toBe(false);
+
+    expect(
+      updateCategorySchema.safeParse({
+        id: UUID_CAT,
+        name: 'Specialty Coffee',
+        color: '#1d4ed8',
+      }).success
+    ).toBe(true);
+
+    expect(
+      updateCategorySchema.safeParse({
+        id: UUID_CAT,
+        name: 'Too Light',
+        color: '#fefefe',
+      }).success
+    ).toBe(false);
+
+    expect(
+      updateProfileSchema.safeParse({
+        currency_code: 'USD',
+        timezone: 'Asia/Manila',
+      }).success
+    ).toBe(true);
+
+    expect(
+      updateProfileSchema.safeParse({
+        currency_code: 'JPY',
+        timezone: 'Asia/Manila',
+      }).success
+    ).toBe(false);
+
+    expect(
+      updateProfileSchema.safeParse({
+        currency_code: 'PHP',
+        timezone: 'Mars/Olympus_Mons',
+      }).success
+    ).toBe(false);
   });
 });
 
 describe('csv.ts sanitization and RFC-4180 formatting', () => {
   it('leaves safe plain cells untouched', () => {
-    assert.equal(sanitizeCsvCell('Groceries'), 'Groceries');
-    assert.equal(sanitizeCsvCell('150.50'), '150.50');
-    assert.equal(sanitizeCsvCell(''), '');
+    expect(sanitizeCsvCell('Groceries')).toBe('Groceries');
+    expect(sanitizeCsvCell('150.50')).toBe('150.50');
+    expect(sanitizeCsvCell('')).toBe('');
   });
 
   it('applies RFC-4180 quoting for commas, double quotes, LF, and CRLF', () => {
-    assert.equal(sanitizeCsvCell('Food, Dining'), '"Food, Dining"');
-    assert.equal(sanitizeCsvCell('He said "hi"'), '"He said ""hi"""');
-    assert.equal(sanitizeCsvCell('Line 1\nLine 2'), '"Line 1\nLine 2"');
-    assert.equal(sanitizeCsvCell('Line 1\r\nLine 2'), '"Line 1\r\nLine 2"');
+    expect(sanitizeCsvCell('Food, Dining')).toBe('"Food, Dining"');
+    expect(sanitizeCsvCell('He said "hi"')).toBe('"He said ""hi"""');
+    expect(sanitizeCsvCell('Line 1\nLine 2')).toBe('"Line 1\nLine 2"');
+    expect(sanitizeCsvCell('Line 1\r\nLine 2')).toBe('"Line 1\r\nLine 2"');
   });
 
   it('neutralizes spreadsheet formula-injection prefixes (=, +, -, @, \\t, \\r)', () => {
-    assert.equal(sanitizeCsvCell('=SUM(A1:A10)'), "'=SUM(A1:A10)");
-    assert.equal(sanitizeCsvCell('+1+2'), "'+1+2");
-    assert.equal(sanitizeCsvCell('-100.00'), "'-100.00");
-    assert.equal(sanitizeCsvCell('@cmd'), "'@cmd");
-    assert.equal(sanitizeCsvCell('\tindented'), "'\tindented");
-    assert.equal(sanitizeCsvCell('\rleading-cr'), "\"'\rleading-cr\"");
-    assert.equal(
-      sanitizeCsvCell('=HYPERLINK("https://evil.test","click")'),
-      "\"'=HYPERLINK(\"\"https://evil.test\"\",\"\"click\"\")\""
-    );
+    expect(sanitizeCsvCell('=SUM(A1:A10)')).toBe("'=SUM(A1:A10)");
+    expect(sanitizeCsvCell('+1+2')).toBe("'+1+2");
+    expect(sanitizeCsvCell('-100.00')).toBe("'-100.00");
+    expect(sanitizeCsvCell('@cmd')).toBe("'@cmd");
+    expect(sanitizeCsvCell('\tindented')).toBe("'\tindented");
+    expect(sanitizeCsvCell('\rleading-cr')).toBe("\"'\rleading-cr\"");
+    expect(
+      sanitizeCsvCell('=HYPERLINK("https://evil.test","click")')
+    ).toBe("\"'=HYPERLINK(\"\"https://evil.test\"\",\"\"click\"\")\"");
   });
 
   it('formats complete CSV rows consistently', () => {
-    assert.equal(
+    expect(
       formatCsvRow([
         '2026-04-15 12:00',
         'expense',
@@ -480,104 +591,143 @@ describe('csv.ts sanitization and RFC-4180 formatting', () => {
         'Food, Dining',
         '150.50',
         '=CMD()',
-      ]),
-      '2026-04-15 12:00,expense,GCash,"Food, Dining",150.50,\'=CMD()'
-    );
+      ])
+    ).toBe('2026-04-15 12:00,expense,GCash,"Food, Dining",150.50,\'=CMD()');
   });
 });
 
 describe('toFieldErrors', () => {
   it('filters out undefined entries and preserves string arrays', () => {
-    assert.deepEqual(
+    expect(
       toFieldErrors({
         name: ['Account name is required'],
         note: undefined,
         amount_minor: ['Amount must be greater than zero'],
-      }),
-      {
-        name: ['Account name is required'],
-        amount_minor: ['Amount must be greater than zero'],
-      }
-    );
+      })
+    ).toEqual({
+      name: ['Account name is required'],
+      amount_minor: ['Amount must be greater than zero'],
+    });
   });
 });
 
-describe('dates.ts timezone and month utilities', () => {
-  it('exposes defaults and resolves safe timezones', () => {
-    assert.equal(DEFAULT_TIMEZONE, 'Asia/Manila');
-    assert.equal(DEFAULT_CURRENCY, 'PHP');
-    assert.equal(resolveSafeTimeZone('Asia/Manila'), 'Asia/Manila');
-    assert.equal(resolveSafeTimeZone('  UTC  '), 'UTC');
-    assert.equal(resolveSafeTimeZone('America/New_York'), 'America/New_York');
-    assert.equal(resolveSafeTimeZone(null), 'Asia/Manila');
-    assert.equal(resolveSafeTimeZone(undefined), 'Asia/Manila');
-    assert.equal(resolveSafeTimeZone('   '), 'Asia/Manila');
-    assert.equal(resolveSafeTimeZone('Mars/Olympus_Mons'), 'Asia/Manila');
+describe('dates.ts timezone, month, and datetime-local utilities', () => {
+  it('exposes defaults, COMMON_TIMEZONES, and resolves safe timezones', () => {
+    expect(DEFAULT_TIMEZONE).toBe('Asia/Manila');
+    expect(DEFAULT_CURRENCY).toBe('PHP');
+    expect(COMMON_TIMEZONES[0]).toBe('Asia/Manila');
+    expect(COMMON_TIMEZONES).toContain('UTC');
+    expect(resolveSafeTimeZone('Asia/Manila')).toBe('Asia/Manila');
+    expect(resolveSafeTimeZone('  UTC  ')).toBe('UTC');
+    expect(resolveSafeTimeZone('America/New_York')).toBe('America/New_York');
+    expect(resolveSafeTimeZone(null)).toBe('Asia/Manila');
+    expect(resolveSafeTimeZone(undefined)).toBe('Asia/Manila');
+    expect(resolveSafeTimeZone('   ')).toBe('Asia/Manila');
+    expect(resolveSafeTimeZone('Mars/Olympus_Mons')).toBe('Asia/Manila');
   });
 
   it('returns YYYY-MM for getCurrentMonthInTimeZone', () => {
-    assert.match(getCurrentMonthInTimeZone('Asia/Manila'), /^\d{4}-(0[1-9]|1[0-2])$/);
-    assert.match(getCurrentMonthInTimeZone('Invalid/Zone'), /^\d{4}-(0[1-9]|1[0-2])$/);
+    expect(getCurrentMonthInTimeZone('Asia/Manila')).toMatch(
+      /^\d{4}-(0[1-9]|1[0-2])$/
+    );
+    expect(getCurrentMonthInTimeZone('Invalid/Zone')).toMatch(
+      /^\d{4}-(0[1-9]|1[0-2])$/
+    );
   });
 
   it('shifts months accurately across year boundaries', () => {
-    assert.equal(shiftMonth('2026-04', -1), '2026-03');
-    assert.equal(shiftMonth('2026-04', 1), '2026-05');
-    assert.equal(shiftMonth('2026-01', -1), '2025-12');
-    assert.equal(shiftMonth('2026-12', 1), '2027-01');
-    assert.equal(shiftMonth('2026-04', -5), '2025-11');
+    expect(shiftMonth('2026-04', -1)).toBe('2026-03');
+    expect(shiftMonth('2026-04', 1)).toBe('2026-05');
+    expect(shiftMonth('2026-01', -1)).toBe('2025-12');
+    expect(shiftMonth('2026-12', 1)).toBe('2027-01');
+    expect(shiftMonth('2026-04', -5)).toBe('2025-11');
   });
 
   it('formats month labels in long, short, and yearless short styles', () => {
-    assert.equal(formatMonthDisplay('2026-04'), 'April 2026');
-    assert.equal(formatMonthDisplay('2026-04', 'long'), 'April 2026');
-    assert.equal(formatMonthDisplay('2026-04', 'short'), 'Apr 2026');
-    assert.equal(formatMonthDisplay('2026-04', 'short', false), 'Apr');
+    expect(formatMonthDisplay('2026-04')).toBe('April 2026');
+    expect(formatMonthDisplay('2026-04', 'long')).toBe('April 2026');
+    expect(formatMonthDisplay('2026-04', 'short')).toBe('Apr 2026');
+    expect(formatMonthDisplay('2026-04', 'short', false)).toBe('Apr');
   });
 
   it('computes exact UTC bounds for Asia/Manila, leap-year Feb 2024, and Dec->Jan rollover', () => {
-    assert.equal(
-      zonedMonthStartToUtcIso(2026, 4, 'Asia/Manila'),
+    expect(zonedMonthStartToUtcIso(2026, 4, 'Asia/Manila')).toBe(
       '2026-03-31T16:00:00.000Z'
     );
-    assert.deepEqual(getMonthBoundsUtcIso('2026-04', 'Asia/Manila'), {
+    expect(getMonthBoundsUtcIso('2026-04', 'Asia/Manila')).toEqual({
       startIso: '2026-03-31T16:00:00.000Z',
       endIso: '2026-04-30T16:00:00.000Z',
     });
-    assert.deepEqual(getMonthBoundsUtcIso('2024-02', 'Asia/Manila'), {
+    expect(getMonthBoundsUtcIso('2024-02', 'Asia/Manila')).toEqual({
       startIso: '2024-01-31T16:00:00.000Z',
       endIso: '2024-02-29T16:00:00.000Z',
     });
-    assert.deepEqual(getMonthBoundsUtcIso('2026-12', 'Asia/Manila'), {
+    expect(getMonthBoundsUtcIso('2026-12', 'Asia/Manila')).toEqual({
       startIso: '2026-11-30T16:00:00.000Z',
       endIso: '2026-12-31T16:00:00.000Z',
     });
   });
 
+  it('formats datetime-local strings in target timezone including Manila midnight boundary', () => {
+    expect(
+      formatDateTimeLocalInTimeZone('2026-04-30T16:00:00.000Z', 'Asia/Manila')
+    ).toBe('2026-05-01T00:00');
+    expect(
+      formatDateTimeLocalInTimeZone(
+        new Date('2026-04-15T04:30:00.000Z'),
+        'Asia/Manila'
+      )
+    ).toBe('2026-04-15T12:30');
+    expect(
+      formatDateTimeLocalInTimeZone('2026-04-15T04:30:00.000Z', 'UTC')
+    ).toBe('2026-04-15T04:30');
+  });
+
+  it('converts zoned datetime-local values to UTC ISO across Manila midnight, DST, and rejects invalid inputs', () => {
+    expect(
+      zonedDateTimeLocalToUtcIso('2026-04-01T00:00', 'Asia/Manila')
+    ).toBe('2026-03-31T16:00:00.000Z');
+    expect(
+      zonedDateTimeLocalToUtcIso('2026-04-15T12:30:45', 'Asia/Manila')
+    ).toBe('2026-04-15T04:30:45.000Z');
+    expect(
+      zonedDateTimeLocalToUtcIso('2026-07-15T10:00', 'America/New_York')
+    ).toBe('2026-07-15T14:00:00.000Z');
+    expect(
+      zonedDateTimeLocalToUtcIso('2026-01-15T10:00', 'America/New_York')
+    ).toBe('2026-01-15T15:00:00.000Z');
+
+    for (const bad of [
+      '',
+      '   ',
+      'not-a-date',
+      '2026-13-01T00:00',
+      '2026-02-30T10:00',
+      '2026-04-15T25:00',
+      '2026-04-15',
+    ]) {
+      expect(zonedDateTimeLocalToUtcIso(bad, 'Asia/Manila')).toBeNull();
+    }
+  });
+
   it('formats timestamps in local timezone and escapes ILIKE wildcards', () => {
-    assert.equal(
-      formatOccurredAtLocal('2026-04-15T04:30:00.000Z', 'Asia/Manila'),
-      '2026-04-15 12:30'
-    );
-    assert.equal(
-      formatLedgerShortDate('2026-04-15T04:30:00.000Z', 'Asia/Manila'),
-      'Apr 15'
-    );
-    assert.equal(
-      escapeIlikePattern('100%_off\\deal'),
-      '100\\%\\_off\\\\deal'
-    );
+    expect(
+      formatOccurredAtLocal('2026-04-15T04:30:00.000Z', 'Asia/Manila')
+    ).toBe('2026-04-15 12:30');
+    expect(
+      formatLedgerShortDate('2026-04-15T04:30:00.000Z', 'Asia/Manila')
+    ).toBe('Apr 15');
+    expect(escapeIlikePattern('100%_off\\deal')).toBe('100\\%\\_off\\\\deal');
   });
 });
 
 describe('auth-redirect.ts resolveSafeNextPath', () => {
   it('allows safe relative paths', () => {
-    assert.equal(resolveSafeNextPath('/dashboard'), '/dashboard');
-    assert.equal(
-      resolveSafeNextPath('/transactions?month=2026-04'),
+    expect(resolveSafeNextPath('/dashboard')).toBe('/dashboard');
+    expect(resolveSafeNextPath('/transactions?month=2026-04')).toBe(
       '/transactions?month=2026-04'
     );
-    assert.equal(resolveSafeNextPath('/budgets'), '/budgets');
+    expect(resolveSafeNextPath('/budgets')).toBe('/budgets');
   });
 
   it('falls back to /dashboard for missing, protocol-relative, external, or backslash paths', () => {
@@ -595,43 +745,119 @@ describe('auth-redirect.ts resolveSafeNextPath', () => {
       '/dashboard\n',
       'javascript:alert(1)',
     ]) {
-      assert.equal(
-        resolveSafeNextPath(unsafe),
-        '/dashboard',
-        `expected "${String(unsafe)}" to fall back to /dashboard`
-      );
+      expect(resolveSafeNextPath(unsafe)).toBe('/dashboard');
     }
   });
 });
 
 describe('getCurrencySymbol & formatMinorDecimal', () => {
   it('resolves narrow currency symbols and falls back safely on invalid codes', () => {
-    assert.equal(getCurrencySymbol(), '₱');
-    assert.equal(getCurrencySymbol('PHP', 'en-PH'), '₱');
-    assert.equal(getCurrencySymbol('USD', 'en-PH'), '$');
-    assert.equal(getCurrencySymbol('EUR', 'en-PH'), '€');
-    assert.equal(getCurrencySymbol('INVALID'), 'INVALID');
-    assert.equal(getCurrencySymbol(''), '');
+    expect(getCurrencySymbol()).toBe('₱');
+    expect(getCurrencySymbol('PHP', 'en-PH')).toBe('₱');
+    expect(getCurrencySymbol('USD', 'en-PH')).toBe('$');
+    expect(getCurrencySymbol('EUR', 'en-PH')).toBe('€');
+    expect(getCurrencySymbol('INVALID')).toBe('INVALID');
+    expect(getCurrencySymbol('')).toBe('');
   });
 
   it('formats minor units as exact plain decimals for positive, zero, negative, and BigInt inputs', () => {
-    assert.equal(formatMinorDecimal(0), '0.00');
-    assert.equal(formatMinorDecimal(-0), '0.00');
-    assert.equal(formatMinorDecimal(1), '0.01');
-    assert.equal(formatMinorDecimal(-1), '-0.01');
-    assert.equal(formatMinorDecimal(-50), '-0.50');
-    assert.equal(formatMinorDecimal(15050), '150.50');
-    assert.equal(formatMinorDecimal(-832025), '-8320.25');
-    assert.equal(
-      formatMinorDecimal(BigInt('123456789012345678')),
+    expect(formatMinorDecimal(0)).toBe('0.00');
+    expect(formatMinorDecimal(-0)).toBe('0.00');
+    expect(formatMinorDecimal(1)).toBe('0.01');
+    expect(formatMinorDecimal(-1)).toBe('-0.01');
+    expect(formatMinorDecimal(-50)).toBe('-0.50');
+    expect(formatMinorDecimal(15050)).toBe('150.50');
+    expect(formatMinorDecimal(-832025)).toBe('-8320.25');
+    expect(formatMinorDecimal(BigInt('123456789012345678'))).toBe(
       '1234567890123456.78'
     );
-    assert.equal(formatMinorDecimal(BigInt(-100)), '-1.00');
-    assert.throws(() => formatMinorDecimal(12.34), /safe integer/);
-    assert.throws(
-      () => formatMinorDecimal(Number.MAX_SAFE_INTEGER + 1),
+    expect(formatMinorDecimal(BigInt(-100))).toBe('-1.00');
+    expect(() => formatMinorDecimal(12.34)).toThrow(/safe integer/);
+    expect(() => formatMinorDecimal(Number.MAX_SAFE_INTEGER + 1)).toThrow(
       /safe integer/
     );
+  });
+});
+
+describe('transfer-helpers.ts', () => {
+  it('groups transfer legs, finds counterparts, and builds transfer titles', () => {
+    const legsMap = buildTransferLegsByGroup([
+      { id: 'leg-out', account_id: UUID_A, transfer_group_id: UUID_GROUP },
+      { id: 'leg-in', account_id: UUID_B, transfer_group_id: UUID_GROUP },
+      { id: 'non-transfer', account_id: UUID_A, transfer_group_id: null },
+    ]);
+
+    expect(legsMap.size).toBe(1);
+    expect(
+      findTransferCounterpart(
+        { id: 'leg-out', transfer_group_id: UUID_GROUP },
+        legsMap
+      )
+    ).toEqual({ id: 'leg-in', account_id: UUID_B });
+    expect(
+      findTransferCounterpart(
+        { id: 'leg-in', transfer_group_id: UUID_GROUP },
+        legsMap
+      )
+    ).toEqual({ id: 'leg-out', account_id: UUID_A });
+    expect(
+      findTransferCounterpart(
+        { id: 'non-transfer', transfer_group_id: null },
+        legsMap
+      )
+    ).toBeNull();
+
+    expect(
+      resolveTransferTitle({ isInflow: false, counterpartName: 'GCash' })
+    ).toBe('Transfer to GCash');
+    expect(
+      resolveTransferTitle({ isInflow: true, counterpartName: 'Cash' })
+    ).toBe('Transfer from Cash');
+    expect(
+      resolveTransferTitle({ isInflow: false, counterpartName: null })
+    ).toBe('Transfer out');
+    expect(
+      resolveTransferTitle({ isInflow: true, counterpartName: null })
+    ).toBe('Transfer in');
+  });
+});
+
+describe('db-errors.ts mapDbError', () => {
+  it('maps PostgreSQL SQLSTATE codes and account jargon into clean wallet messages without leaking raw details', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    expect(mapDbError(null, 'Fallback error')).toBe('Fallback error');
+    expect(
+      mapDbError(
+        { code: '42501', message: 'permission denied for table accounts' },
+        'Fallback'
+      )
+    ).toMatch(/permission|authorized|sign in/i);
+
+    const dupMsg = mapDbError(
+      { code: '23505', message: 'duplicate key value violates unique constraint' },
+      'Fallback'
+    );
+    expect(dupMsg).not.toContain('constraint');
+    expect(dupMsg).toMatch(/already exists/i);
+
+    const fkMsg = mapDbError(
+      { code: '23503', message: 'violates foreign key constraint accounts_fk' },
+      'Fallback'
+    );
+    expect(fkMsg).not.toContain('accounts_fk');
+
+    const rpcMsg = mapDbError(
+      {
+        code: '22023',
+        message: 'Source and destination accounts must be active and owned by caller',
+      },
+      'Fallback'
+    );
+    expect(rpcMsg.toLowerCase()).toContain('wallet');
+    expect(rpcMsg.toLowerCase()).not.toContain('caller');
+
+    expect(spy).toHaveBeenCalled();
   });
 });
 
@@ -687,7 +913,7 @@ describe('transaction-filters.ts query builders', () => {
       },
     });
 
-    assert.deepEqual(calls, [
+    expect(calls).toEqual([
       ['eq', 'user_id', UUID_A],
       ['gte', 'occurred_at', '2026-03-31T16:00:00.000Z'],
       ['lt', 'occurred_at', '2026-04-30T16:00:00.000Z'],
@@ -706,7 +932,7 @@ describe('transaction-filters.ts query builders', () => {
       timeZone: 'Asia/Manila',
       filters: { type: 'transfer' },
     });
-    assert.deepEqual(transferRec.calls, [
+    expect(transferRec.calls).toEqual([
       ['eq', 'user_id', UUID_A],
       ['not', 'transfer_group_id', 'is', null],
     ]);
@@ -717,7 +943,7 @@ describe('transaction-filters.ts query builders', () => {
       timeZone: 'Asia/Manila',
       filters: { type: 'income' },
     });
-    assert.deepEqual(incomeRec.calls, [
+    expect(incomeRec.calls).toEqual([
       ['eq', 'user_id', UUID_A],
       ['eq', 'type', 'income'],
       ['is', 'transfer_group_id', null],
@@ -729,13 +955,13 @@ describe('transaction-filters.ts query builders', () => {
       timeZone: 'Asia/Manila',
       filters: {},
     });
-    assert.deepEqual(emptyRec.calls, [['eq', 'user_id', UUID_A]]);
+    expect(emptyRec.calls).toEqual([['eq', 'user_id', UUID_A]]);
   });
 
   it('chains deterministic 3-column DESC sort and builds PostgREST keyset cursor OR clause', () => {
     const { calls, query } = createQueryRecorder();
     applyTransactionSort(query);
-    assert.deepEqual(calls, [
+    expect(calls).toEqual([
       ['order', 'occurred_at', { ascending: false }],
       ['order', 'created_at', { ascending: false }],
       ['order', 'id', { ascending: false }],
@@ -746,82 +972,113 @@ describe('transaction-filters.ts query builders', () => {
       created_at: '2026-04-15T04:01:02.123456+00:00',
       id: UUID_A,
     });
-    assert.equal(
-      clause,
+    expect(clause).toBe(
       `occurred_at.lt."2026-04-15T04:00:00+00:00",and(occurred_at.eq."2026-04-15T04:00:00+00:00",created_at.lt."2026-04-15T04:01:02.123456+00:00"),and(occurred_at.eq."2026-04-15T04:00:00+00:00",created_at.eq."2026-04-15T04:01:02.123456+00:00",id.lt."${UUID_A}")`
     );
   });
 });
 
-describe('auth/callback reverse-proxy redirect origin resolution', () => {
+describe('auth/callback strict origin allowlist & recovery redirect', () => {
   async function invokeCallback(
     url: string,
     headers: Record<string, string>,
-    nodeEnv: string
+    envOverrides: Record<string, string | undefined>
   ): Promise<string | null> {
     const env = process.env as Record<string, string | undefined>;
-    const previousNodeEnv = env.NODE_ENV;
-    env.NODE_ENV = nodeEnv;
+    const keys = [
+      'NODE_ENV',
+      'NEXT_PUBLIC_SITE_URL',
+      'VERCEL_URL',
+      'VERCEL_PROJECT_PRODUCTION_URL',
+      'ALLOWED_REDIRECT_HOSTS',
+    ];
+    const previous: Record<string, string | undefined> = {};
+    for (const key of keys) {
+      previous[key] = env[key];
+      delete env[key];
+    }
+    for (const [key, val] of Object.entries(envOverrides)) {
+      if (val !== undefined) {
+        env[key] = val;
+      }
+    }
+
     try {
       const req = new NextRequest(url, { headers });
       const res = await authCallbackGet(req);
-      assert.equal(res.status, 307);
+      expect(res.status).toBe(307);
       return res.headers.get('location');
     } finally {
-      if (previousNodeEnv === undefined) {
-        delete env.NODE_ENV;
-      } else {
-        env.NODE_ENV = previousNodeEnv;
+      for (const key of keys) {
+        if (previous[key] === undefined) {
+          delete env[key];
+        } else {
+          env[key] = previous[key];
+        }
       }
     }
   }
 
-  it('ignores x-forwarded-host in development and uses request origin', async () => {
+  it('rejects arbitrary client x-forwarded-host in production and falls back to request origin', async () => {
     const location = await invokeCallback(
-      'http://localhost:3000/auth/callback',
-      { 'x-forwarded-host': 'kuenta.example.com', 'x-forwarded-proto': 'https' },
-      'development'
+      'https://kuenta.app/auth/callback',
+      { 'x-forwarded-host': 'evil.example', 'x-forwarded-proto': 'https' },
+      { NODE_ENV: 'production' }
     );
-    assert.equal(
-      location,
-      'http://localhost:3000/login?error=auth_callback_failed'
+    expect(location).toBe('https://kuenta.app/login?error=auth_callback_failed');
+  });
+
+  it('prefers configured NEXT_PUBLIC_SITE_URL over x-forwarded-host', async () => {
+    const location = await invokeCallback(
+      'http://127.0.0.1:3000/auth/callback',
+      { 'x-forwarded-host': 'evil.example', 'x-forwarded-proto': 'https' },
+      {
+        NODE_ENV: 'production',
+        NEXT_PUBLIC_SITE_URL: 'https://kuenta.vercel.app',
+      }
+    );
+    expect(location).toBe(
+      'https://kuenta.vercel.app/login?error=auth_callback_failed'
     );
   });
 
-  it('respects x-forwarded-host and defaults x-forwarded-proto to https outside development', async () => {
-    const defaultHttps = await invokeCallback(
+  it('accepts x-forwarded-host in production only when allowlisted via Vercel or ALLOWED_REDIRECT_HOSTS', async () => {
+    const vercelAllowed = await invokeCallback(
       'http://127.0.0.1:3000/auth/callback',
-      { 'x-forwarded-host': 'kuenta.example.com' },
-      'production'
+      { 'x-forwarded-host': 'kuenta-prod.vercel.app' },
+      {
+        NODE_ENV: 'production',
+        VERCEL_PROJECT_PRODUCTION_URL: 'kuenta-prod.vercel.app',
+      }
     );
-    assert.equal(
-      defaultHttps,
-      'https://kuenta.example.com/login?error=auth_callback_failed'
+    expect(vercelAllowed).toBe(
+      'https://kuenta-prod.vercel.app/login?error=auth_callback_failed'
     );
 
-    const explicitHttpProxyChain = await invokeCallback(
+    const customAllowed = await invokeCallback(
       'http://127.0.0.1:3000/auth/callback',
       {
         'x-forwarded-host': 'staging.example.com:8443, internal.proxy',
         'x-forwarded-proto': 'http, https',
       },
-      'production'
+      {
+        NODE_ENV: 'production',
+        ALLOWED_REDIRECT_HOSTS: 'kuenta.app, staging.example.com:8443',
+      }
     );
-    assert.equal(
-      explicitHttpProxyChain,
+    expect(customAllowed).toBe(
       'http://staging.example.com:8443/login?error=auth_callback_failed'
     );
   });
 
-  it('falls back to request origin when x-forwarded-host is absent or malformed', async () => {
-    const noHeader = await invokeCallback(
-      'https://kuenta.example.com/auth/callback',
-      {},
-      'production'
+  it('ignores x-forwarded-host in development and rejects malformed hosts', async () => {
+    const devLocation = await invokeCallback(
+      'http://localhost:3000/auth/callback',
+      { 'x-forwarded-host': 'kuenta.example.com', 'x-forwarded-proto': 'https' },
+      { NODE_ENV: 'development' }
     );
-    assert.equal(
-      noHeader,
-      'https://kuenta.example.com/login?error=auth_callback_failed'
+    expect(devLocation).toBe(
+      'http://localhost:3000/login?error=auth_callback_failed'
     );
 
     for (const badHost of [
@@ -833,13 +1090,21 @@ describe('auth/callback reverse-proxy redirect origin resolution', () => {
       const location = await invokeCallback(
         'https://kuenta.example.com/auth/callback',
         { 'x-forwarded-host': badHost, 'x-forwarded-proto': 'javascript' },
-        'production'
+        { NODE_ENV: 'production', ALLOWED_REDIRECT_HOSTS: badHost }
       );
-      assert.equal(
-        location,
-        'https://kuenta.example.com/login?error=auth_callback_failed',
-        `expected malformed host "${badHost}" to fall back to request origin`
+      expect(location).toBe(
+        'https://kuenta.example.com/login?error=auth_callback_failed'
       );
     }
+  });
+
+  it('defaults recovery OTP callback without next param to /reset-password', async () => {
+    mockVerifyOtp.mockResolvedValueOnce({ error: null });
+    const location = await invokeCallback(
+      'https://kuenta.app/auth/callback?token_hash=tok123&type=recovery',
+      {},
+      { NODE_ENV: 'production', NEXT_PUBLIC_SITE_URL: 'https://kuenta.app' }
+    );
+    expect(location).toBe('https://kuenta.app/reset-password');
   });
 });

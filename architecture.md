@@ -13,9 +13,9 @@ This document defines the technical architecture, PostgreSQL schema, Row-Level S
 
 ### Working Assumptions
 
-* **Runtime:** Node.js (v26+ LTS) with TypeScript end-to-end.
-* **Target Currency Support:** Configurable per user via `profiles.currency_code` (ISO-4217, defaulting to `PHP`) and `profiles.timezone` (defaulting to `Asia/Manila`).
-* **MVP Scope:** Manual transaction entry, multi-wallet support (`cash`, `bank`, `e_wallet`, `credit_card`), atomic transfers, monthly category budgets, analytics dashboard, and CSV export. Third-party bank syncing and receipt OCR are deferred to v2.
+* **Runtime:** Node.js (v22+ LTS) with TypeScript end-to-end.
+* **Target Currency Support:** Configurable per user in `/settings` via `profiles.currency_code` (10 curated 2-decimal ISO-4217 currencies, defaulting to `PHP`) and `profiles.timezone` (defaulting to `Asia/Manila`).
+* **MVP Scope:** Manual transaction entry & editing, multi-wallet support (`cash`, `bank`, `e_wallet`, `credit_card`) with archive/restore, atomic transfer create/edit/delete, custom categories, monthly category budgets, SVG analytics dashboard, profile/password settings, auth recovery, and CSV export. Third-party bank syncing and receipt OCR are deferred to v2.
 
 ---
 
@@ -27,10 +27,10 @@ This document defines the technical architecture, PostgreSQL schema, Row-Level S
 | **Backend & DB** | **Supabase (PostgreSQL)** | Managed ACID-compliant PostgreSQL with built-in Auth, PostgREST API, and Row-Level Security. |
 | **Auth & SSR** | **Supabase Auth** + **`@supabase/ssr`** | Cookie-based SSR session management with automatic JWT forwarding to PostgreSQL RLS. |
 | **Migrations & Types** | **Supabase CLI** | Version-controlled SQL migrations (`supabase/migrations/`) and auto-generated TypeScript DB types. |
-| **Styling & UI** | **Tailwind CSS** + **shadcn/ui** + **Lucide Icons** | Rapid, accessible, responsive UI development with clean financial dashboard aesthetics. |
-| **Charts** | **Recharts** | Composable React charting library for category donut charts and monthly cashflow bar charts. |
+| **Styling & UI** | **Tailwind CSS v4** + Zero-Dependency Custom UI Primitives & Inline SVGs | Lightweight, accessible, flat hairline UI (`FinanceChrome`, `ToastProvider`, native `<dialog>`) with zero external UI/icon bundle overhead. |
+| **Charts** | **Zero-Dependency Inline SVG Charts** (`CashflowCharts.tsx`) | Fast, SSR-safe category donut and 6-month income-vs-expense bar charts without heavy client charting libraries. |
 | **Validation** | **Zod** | Runtime schema validation for all Server Action inputs, query parameters, and forms. |
-| **Testing** | **Vitest** + **Playwright** | Fast unit testing for financial math/validators and end-to-end browser verification. |
+| **Testing** | **Vitest** + **PostgreSQL RLS Audit (`rls_audit.sql`)** | Fast unit, mocked Server Action, export route, and proxy tests plus transactional two-user database RLS verification. |
 | **Deployment** | **Vercel** + **Supabase Cloud** | Zero-config CI/CD with managed PostgreSQL and global edge routing. |
 
 ---
@@ -41,8 +41,8 @@ With Supabase, the database itself serves as the primary security boundary via R
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ 1. CLIENT LAYER (Next.js Client Components + Recharts + Forms)       │
-│    - Interactive modals, filters, charts, and optimistic UI states   │
+│ 1. CLIENT LAYER (Next.js Client Components + Inline SVG Charts)      │
+│    - Native <dialog> modals, filters, SVG charts, and flat toasts    │
 │    - Formats integer minor units -> locale currency strings          │
 └─────────────────────────────────┬────────────────────────────────────┘
                                   │ Server Actions + Zod Validation
@@ -69,42 +69,65 @@ With Supabase, the database itself serves as the primary security boundary via R
 ## 4. Recommended Folder Structure
 
 ```text
-expense-tracker/
+my-app/
 ├── supabase/
-│   ├── config.toml                # Local Supabase CLI configuration
-│   ├── seed.sql                   # Default system preset categories (Food, Rent, Salary, etc.)
+│   ├── config.toml                # Local Supabase CLI configuration (project_id = "kuenta")
+│   ├── seed.sql                   # Default system preset categories (also seeded in 0005 migration)
 │   └── migrations/
 │       ├── 0001_initial_schema.sql
-│       └── 0002_rpc_functions.sql
+│       ├── 0002_rpc_functions.sql
+│       ├── 0003_security_hardening.sql
+│       ├── 0004_performance_and_integrity.sql
+│       └── 0005_mvp_completeness_and_hardening.sql
 ├── src/
-│   ├── proxy.ts                   # Next.js SSR session refresh (or middleware.ts on Next 15)
+│   ├── proxy.ts                   # Next.js SSR session refresh, ?next= preservation, auth bounce
 │   ├── app/
-│   │   ├── (auth)/                # Login, Register, Auth callback routes
-│   │   ├── (dashboard)/           # Protected app shell (Overview, Transactions, Budgets, Accounts)
+│   │   ├── page.tsx               # Public landing page
+│   │   ├── login/                 # Sign-in page (?next= aware)
+│   │   ├── signup/                # Sign-up page with resend verification
+│   │   ├── forgot-password/       # Password reset request flow
+│   │   ├── reset-password/        # Recovery password update flow
+│   │   ├── auth/callback/route.ts # Allowlisted-origin OAuth / OTP / recovery callback
+│   │   ├── dashboard/             # Overview, active & archived wallets, budgets preview, charts
+│   │   ├── transactions/          # Filterable, paginated ledger + CSV export trigger
+│   │   ├── budgets/               # Monthly category budgets & runway bars
+│   │   ├── settings/              # Profile preferences, custom categories CRUD, account security
+│   │   ├── error.tsx / global-error.tsx / not-found.tsx
 │   │   └── api/
 │   │       └── transactions/
 │   │           └── export/
-│   │               └── route.ts   # Authenticated CSV export stream
+│   │               └── route.ts   # Keyset-paginated RFC-4180 CSV export (+ Counterpart Wallet)
 │   ├── actions/
-│   │   ├── accounts.ts            # Server Actions: create, rename, archive wallets
-│   │   ├── categories.ts          # Server Actions: custom category CRUD
-│   │   ├── transactions.ts        # Server Actions: CRUD + transfer RPC
-│   │   └── budgets.ts             # Server Actions: upsert & delete monthly budgets
+│   │   ├── accounts.ts            # Server Actions: create, rename, archive/restore wallets
+│   │   ├── categories.ts          # Server Actions: custom category create, update, delete
+│   │   ├── transactions.ts        # Server Actions: create/update/delete tx + atomic transfers
+│   │   ├── budgets.ts             # Server Actions: upsert & delete monthly budgets
+│   │   └── profile.ts             # Server Action: update display currency & IANA timezone
 │   ├── components/
-│   │   ├── ui/                    # Reusable primitives (Button, Dialog, Input, Table)
-│   │   ├── charts/                # CategoryDonut, CashflowBarChart
-│   │   └── forms/                 # QuickAddTransactionModal, TransferForm, BudgetForm
+│   │   ├── ui/                    # FinanceChrome (AppHeader, MonthStepper, BudgetRunwayBar, etc.) & ToastProvider
+│   │   ├── auth/                  # AuthForm (sign-in, sign-up, resend confirmation)
+│   │   ├── dashboard/             # WalletGrid (active + archived restore), CashflowCharts (SVG)
+│   │   ├── transactions/          # QuickAddModal / TransactionEntryDialog, LedgerTable, ExportCsvButton
+│   │   ├── budgets/               # BudgetList
+│   │   └── settings/              # ProfileSettingsForm, CategoryManager, PasswordSettingsForm
 │   ├── lib/
 │   │   ├── supabase/
 │   │   │   ├── client.ts          # createBrowserClient() for Client Components
 │   │   │   └── server.ts          # createServerClient() for Server Components & Actions
-│   │   ├── money.ts               # Minor-to-major unit formatting & parsing
-│   │   └── validators/            # Zod schemas per domain
+│   │   ├── money.ts               # Minor-to-major formatting, MAX_MONETARY_MINOR, curated currencies
+│   │   ├── dates.ts               # Timezone-safe month bounds & datetime-local conversion
+│   │   ├── csv.ts                 # RFC-4180 quoting & formula-injection neutralization
+│   │   ├── db-errors.ts           # PostgreSQL SQLSTATE -> safe "wallet" copy mapper
+│   │   ├── transfer-helpers.ts    # Counterpart wallet lookup & display title helpers
+│   │   ├── transaction-filters.ts # Shared PostgREST filter, sort & keyset cursor builders
+│   │   ├── auth-redirect.ts       # Safe relative next-path validator
+│   │   └── validators/finance.ts  # Zod schemas for accounts, transactions, transfers, budgets, categories, profile
 │   └── types/
-│       └── database.types.ts      # Auto-generated via `supabase gen types typescript`
+│       └── database.types.ts      # Typed Supabase schema & RPC definitions
 ├── tests/
-│   ├── unit/                      # Money math, budget %, Zod schema tests
-│   └── security/                  # Two-user RLS isolation audit scripts
+│   ├── unit/                      # Vitest suites: finance, actions, export-route, proxy
+│   └── security/rls_audit.sql     # Two-user transactional RLS & RPC isolation audit
+├── vitest.config.ts
 ├── .env.local.example
 ├── package.json
 └── tsconfig.json
@@ -258,13 +281,18 @@ CREATE POLICY "Users manage own budgets" ON public.budgets
   WITH CHECK ((select auth.uid()) = user_id);
 ```
 
-### 5.4 PostgreSQL RPC Functions (`SECURITY INVOKER`)
+### 5.4 PostgreSQL RPC Functions & Integrity Triggers
 
-Declaring RPCs as `SECURITY INVOKER` ensures every query inside them automatically respects the caller's RLS policies.
+Read RPCs are declared `SECURITY INVOKER` so every query automatically respects the caller's RLS policies; multi-row atomic transfer mutations use hardened `SECURITY DEFINER` RPCs with explicit `auth.uid()` checks, deterministic row locking, and `SET search_path = ''`.
 
-1. **`get_account_balances()`** — Computes live balances for all non-archived wallets (`initial_balance_minor + SUM(income) - SUM(expense)`).
-2. **`create_transfer(p_from_account, p_to_account, p_amount_minor, p_occurred_at, p_note)`** — Atomically inserts both legs of a wallet-to-wallet transfer sharing a `transfer_group_id` inside a single PostgreSQL transaction.
-3. **`get_monthly_budget_summary(p_month TEXT)`** — Converts `p_month` (`YYYY-MM`) into exact UTC bounds using `profiles.timezone`, aggregates only `expense` rows (excluding transfers), and joins against `budgets` to return `limit_minor`, `spent_minor`, `remaining_minor`, and `percent_used`.
+1. **`get_account_balances()`** (`SECURITY INVOKER`) — Computes live balances for all non-archived wallets (`initial_balance_minor + SUM(income) - SUM(expense)`).
+2. **`get_archived_account_balances()`** (`SECURITY INVOKER`) — Computes live balances for archived wallets so `/dashboard` can show archived balances and restore controls.
+3. **`create_transfer(p_from_account, p_to_account, p_amount_minor, p_occurred_at, p_note)`** (`SECURITY DEFINER`) — Atomically inserts both legs of a wallet-to-wallet transfer sharing a `transfer_group_id`.
+4. **`update_transfer(p_transfer_group_id, p_from_account, p_to_account, p_amount_minor, p_occurred_at, p_note)`** (`SECURITY DEFINER`) — Atomically updates both legs of an existing transfer, allowing an already-archived leg wallet to stay selected while blocking switches to other archived wallets.
+5. **`delete_transfer(p_transfer_group_id)`** (`SECURITY DEFINER`) — Atomically deletes both legs of a transfer owned by the caller.
+6. **`get_monthly_budget_summary(p_month TEXT)`** (`SECURITY INVOKER`) — Converts `p_month` (`YYYY-MM`) into exact UTC bounds using `profiles.timezone`, aggregates only `expense` rows (excluding transfers), joins against `budgets`, and orders by urgency (`percent_used DESC, category_name ASC`).
+7. **`get_monthly_cashflow(p_months INT, p_end_month TEXT)`** & **`get_category_spend(p_month TEXT)`** (`SECURITY INVOKER`) — Timezone-aware monthly income/expense series and category spend breakdowns for dashboard SVG charts.
+8. **Integrity constraints & triggers (`0005_mvp_completeness_and_hardening.sql`):** Idempotent seeding of the 15 system preset categories, `profiles_currency_code_check` (`^[A-Z]{3}$`), `trg_prevent_category_type_change` (immutable `categories.type`), and composite ledger sort index `idx_transactions_user_occurred_sort (user_id, occurred_at DESC, created_at DESC, id DESC)`.
 
 ---
 
@@ -292,9 +320,9 @@ export type ActionResult<T = void> =
 
 ### 7.1 Money Precision
 
-* **Storage:** Always `BIGINT` in minor units (e.g., `15050` = `150.50`).
-* **Input Parsing:** Validate decimal strings with `/^\d+(\.\d{1,2})?$/` and convert to minor units via integer-safe math (`Math.round(Number(val) * 100)`).
-* **Display:** Format exclusively at the UI boundary using `Intl.NumberFormat` with the user's `profiles.currency_code`.
+* **Storage:** Always `BIGINT` in minor units (e.g., `15050` = `150.50`), capped per single entry at `MAX_MONETARY_MINOR` (`1,000,000,000,000` minor units / 10 billion major units) so aggregate sums never overflow `Number.MAX_SAFE_INTEGER`.
+* **Input Parsing:** Validate decimal strings (including comma-grouped thousands) via string splitting + `BigInt` math in `parseMoneyToMinor()` with zero IEEE-754 floating-point drift.
+* **Display:** Format exclusively at the UI boundary using `formatMoney()` (`Intl.NumberFormat` + `resolveSafeCurrencyCode()` fallback to `PHP`) with the user's `profiles.currency_code`.
 
 ### 7.2 Atomic Transfers Between Accounts
 
@@ -319,13 +347,14 @@ Never slice months using naive UTC dates. Compute exact `[month_start, month_end
 
 ## 8. Security & Session Management Model
 
-1. **Environment Keys:** Use `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Never expose `SUPABASE_SERVICE_ROLE_KEY` to the browser.
-2. **SSR Session Refresh (`src/proxy.ts`):** Call `supabase.auth.getClaims()` inside `src/proxy.ts` (or `middleware.ts` on Next.js 15) and always return the mutated `supabaseResponse` so auth cookies stay refreshed across Server Components.
-3. **Server Auth Verification:**
+1. **Environment Keys & Redirect Origins:** Use `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `NEXT_PUBLIC_SITE_URL`. Never expose `SUPABASE_SERVICE_ROLE_KEY` to the browser. `/auth/callback` strictly validates redirect origins against `NEXT_PUBLIC_SITE_URL` or an explicit production host allowlist (`VERCEL_URL`, `VERCEL_PROJECT_PRODUCTION_URL`, `ALLOWED_REDIRECT_HOSTS`) and ignores arbitrary `x-forwarded-host` headers.
+2. **SSR Session Refresh (`src/proxy.ts`):** Call `supabase.auth.getClaims()` inside `src/proxy.ts`, protect `/dashboard`, `/transactions`, `/budgets`, and `/settings` (preserving safe `?next=` redirects), bounce authenticated users away from `/login` and `/signup` (while allowing `/reset-password` and `/`), and always return the mutated `supabaseResponse` so auth cookies stay refreshed across Server Components.
+3. **Server Auth Verification & Safe Errors:**
    * Use **`getClaims()`** in `proxy.ts` and Server Components to verify JWT signatures locally without an extra Auth-server round-trip.
    * Use **`getUser()`** inside Server Actions and Route Handlers before writes to ensure revoked or signed-out sessions are rejected.
+   * Map raw PostgreSQL errors through `src/lib/db-errors.ts` (`mapDbError`) so internal constraint/table names are never exposed to the UI.
    * **Never** trust `getSession()` on the server for authorization decisions.
-4. **CSV Injection Protection:** Prefix any exported CSV cell starting with `=`, `+`, `-`, or `@` with a single quote (`'`) to prevent spreadsheet formula execution.
+4. **CSV Injection Protection & Limits:** Prefix any exported CSV cell starting with `=`, `+`, `-`, `@`, `\t`, or `\r` with a single quote (`'`), resolve `Counterpart Wallet` for transfer rows, paginate via keyset cursors, and reject exports exceeding `50,000` rows with HTTP `413`.
 
 ---
 

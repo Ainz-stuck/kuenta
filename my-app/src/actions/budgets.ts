@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { mapDbError } from '@/src/lib/db-errors';
 import { createClient } from '@/src/lib/supabase/server';
 import {
   deleteBudgetSchema,
@@ -41,7 +42,10 @@ export async function upsertBudget(
     .maybeSingle();
 
   if (categoryError) {
-    return { success: false, error: categoryError.message };
+    return {
+      success: false,
+      error: mapDbError(categoryError, 'Failed to verify category'),
+    };
   }
   if (!expenseCategory) {
     return {
@@ -66,7 +70,10 @@ export async function upsertBudget(
     .single();
 
   if (error || !data) {
-    return { success: false, error: error?.message ?? 'Failed to save budget' };
+    return {
+      success: false,
+      error: mapDbError(error, 'Failed to save budget'),
+    };
   }
 
   revalidatePath('/dashboard');
@@ -106,7 +113,10 @@ export async function deleteBudget(
     .maybeSingle();
 
   if (error) {
-    return { success: false, error: error.message };
+    return {
+      success: false,
+      error: mapDbError(error, 'Failed to delete budget'),
+    };
   }
   if (!data) {
     return { success: false, error: 'Budget not found' };

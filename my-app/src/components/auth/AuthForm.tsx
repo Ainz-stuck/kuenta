@@ -1,15 +1,20 @@
 'use client'
 
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { resolveSafeNextPath } from '@/src/lib/auth-redirect'
 import { createClient } from '@/src/lib/supabase/client'
 
 export interface AuthFormProps {
   mode: 'login' | 'signup'
+  nextPath?: string
 }
 
 type AuthStatus = 'idle' | 'submitting' | 'error' | 'confirmation'
+type ResendStatus = 'idle' | 'sending' | 'sent' | 'error'
+
+const RESEND_COOLDOWN_SECONDS = 60
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -81,9 +86,10 @@ function formatAuthError(message: string | undefined, mode: 'login' | 'signup'):
     : 'Could not complete sign up. Check your details and try again.'
 }
 
-export function AuthForm({ mode }: AuthFormProps) {
+export function AuthForm({ mode, nextPath }: AuthFormProps) {
   const isSignup = mode === 'signup'
   const router = useRouter()
+  const destinationPath = resolveSafeNextPath(nextPath ?? null)
 
   const emailId = useId()
   const emailErrorId = useId()
@@ -103,8 +109,55 @@ export function AuthForm({ mode }: AuthFormProps) {
   const [emailError, setEmailError] = useState<string | null>(null)
   const [passwordError, setPasswordError] = useState<string | null>(null)
   const [confirmedEmail, setConfirmedEmail] = useState<string>('')
+  const [resendStatus, setResendStatus] = useState<ResendStatus>('idle')
+  const [resendFeedback, setResendFeedback] = useState<string | null>(null)
+  const [resendCooldown, setResendCooldown] = useState<number>(0)
 
   const isSubmitting = status === 'submitting'
+
+  useEffect(() => {
+    if (resendCooldown <= 0) {
+      return
+    }
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1))
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [resendCooldown])
+
+  async function handleResendVerification() {
+    if (!confirmedEmail || resendStatus === 'sending' || resendCooldown > 0) {
+      return
+    }
+
+    setResendStatus('sending')
+    setResendFeedback(null)
+
+    try {
+      const supabase = createClient()
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: confirmedEmail,
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+        },
+      })
+
+      if (error) {
+        setResendStatus('error')
+        setResendFeedback(formatAuthError(error.message, 'signup'))
+        return
+      }
+
+      setResendStatus('sent')
+      setResendFeedback(`Verification email resent to ${confirmedEmail}.`)
+      setResendCooldown(RESEND_COOLDOWN_SECONDS)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : undefined
+      setResendStatus('error')
+      setResendFeedback(formatAuthError(message, 'signup'))
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -152,12 +205,15 @@ export function AuthForm({ mode }: AuthFormProps) {
         }
 
         if (data.session) {
-          router.push('/dashboard')
+          router.push(destinationPath)
           router.refresh()
           return
         }
 
         setConfirmedEmail(trimmedEmail)
+        setResendStatus('idle')
+        setResendFeedback(null)
+        setResendCooldown(0)
         setStatus('confirmation')
         setPassword('')
         return
@@ -174,7 +230,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         return
       }
 
-      router.push('/dashboard')
+      router.push(destinationPath)
       router.refresh()
     } catch (err) {
       const message = err instanceof Error ? err.message : undefined
@@ -217,13 +273,41 @@ export function AuthForm({ mode }: AuthFormProps) {
           </div>
         </div>
 
-        <div className="mt-6 flex flex-col gap-3 border-t border-zinc-200 pt-6 sm:flex-row sm:items-center sm:justify-between">
-          <Link
-            href="/login"
-            className="inline-flex h-11 items-center justify-center rounded-sm bg-emerald-900 px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+        {resendFeedback ? (
+          <div
+            role={resendStatus === 'error' ? 'alert' : 'status'}
+            className={`mt-4 rounded-sm border px-3.5 py-2.5 text-sm leading-5 ${
+              resendStatus === 'error'
+                ? 'border-red-200 bg-red-50 text-red-900'
+                : 'border-emerald-200 bg-emerald-50 text-emerald-900'
+            }`}
           >
-            Go to sign in
-          </Link>
+            {resendFeedback}
+          </div>
+        ) : null}
+
+        <div className="mt-6 flex flex-col gap-3 border-t border-zinc-200 pt-6">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <Link
+              href="/login"
+              className="inline-flex h-11 flex-1 items-center justify-center rounded-sm bg-emerald-900 px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+            >
+              Go to sign in
+            </Link>
+            <button
+              type="button"
+              onClick={handleResendVerification}
+              disabled={resendStatus === 'sending' || resendCooldown > 0}
+              className="inline-flex h-11 flex-1 items-center justify-center rounded-sm border border-zinc-300 bg-white px-4 text-sm font-medium tabular-nums text-zinc-950 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-500"
+            >
+              {resendStatus === 'sending'
+                ? 'Resending…'
+                : resendCooldown > 0
+                  ? `Resend in ${resendCooldown}s`
+                  : 'Resend verification email'}
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => {
@@ -232,12 +316,15 @@ export function AuthForm({ mode }: AuthFormProps) {
               setEmailError(null)
               setPasswordError(null)
               setConfirmedEmail('')
+              setResendStatus('idle')
+              setResendFeedback(null)
+              setResendCooldown(0)
               setEmail('')
               requestAnimationFrame(() => {
                 emailInputRef.current?.focus()
               })
             }}
-            className="inline-flex h-11 items-center justify-center rounded-sm border border-zinc-300 bg-white px-4 text-sm font-medium text-zinc-950 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+            className="inline-flex h-9 items-center justify-center self-start rounded-sm px-1 text-xs font-medium text-zinc-600 underline decoration-zinc-300 underline-offset-4 transition-colors duration-150 hover:text-zinc-950 hover:decoration-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
           >
             Use a different email
           </button>
@@ -340,12 +427,22 @@ export function AuthForm({ mode }: AuthFormProps) {
       </div>
 
       <div className="space-y-1.5">
-        <label
-          htmlFor={passwordId}
-          className="block text-sm font-medium text-zinc-950"
-        >
-          Password
-        </label>
+        <div className="flex items-baseline justify-between gap-2">
+          <label
+            htmlFor={passwordId}
+            className="block text-sm font-medium text-zinc-950"
+          >
+            Password
+          </label>
+          {!isSignup ? (
+            <Link
+              href="/forgot-password"
+              className="rounded-sm text-xs font-medium text-emerald-900 underline decoration-emerald-900/40 underline-offset-4 transition-colors duration-150 hover:text-emerald-800 hover:decoration-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+            >
+              Forgot password?
+            </Link>
+          ) : null}
+        </div>
 
         <div className="relative">
           <input

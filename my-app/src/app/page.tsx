@@ -3,6 +3,7 @@ import Link from 'next/link';
 import {
   BUDGET_STATUS_META,
   BrandMark,
+  BudgetRunwayBar,
   BudgetStatusBadge,
   MoneyDisplay,
   WALLET_TYPE_LABELS,
@@ -304,7 +305,6 @@ export default function HomePage() {
                       budget.spentMinor,
                       budget.limitMinor
                     );
-                    const fillWidthPct = Math.min(Math.max(percent, 0), 100);
                     const percentLabel = `${Math.round(percent)}%`;
                     const meta = BUDGET_STATUS_META[status];
                     const remainingMinor =
@@ -338,32 +338,13 @@ export default function HomePage() {
                           </div>
                         </div>
 
-                        <div
-                          role="progressbar"
-                          aria-valuenow={Math.min(Math.round(percent), 100)}
-                          aria-valuemin={0}
-                          aria-valuemax={100}
-                          aria-valuetext={`${percentLabel} used (${meta.label})`}
-                          aria-label={`${budget.category} sample budget: ${percentLabel} used (${meta.label}), alert threshold at ${budget.thresholdPct}%`}
-                          className="relative h-2 w-full rounded-xs bg-zinc-100 ring-1 ring-inset ring-zinc-200/80"
-                        >
-                          <div
-                            className={`h-full rounded-xs ${meta.barClass}`}
-                            style={{ width: `${fillWidthPct}%` }}
-                          />
-                          <span
-                            aria-hidden="true"
-                            title={`Alert threshold: ${budget.thresholdPct}%`}
-                            className="pointer-events-none absolute -top-1 -bottom-1 w-0.5 -translate-x-1/2 bg-zinc-700"
-                            style={{ left: `${budget.thresholdPct}%` }}
-                          />
-                          {status === 'exceeded' ? (
-                            <span
-                              aria-hidden="true"
-                              className="pointer-events-none absolute -top-0.5 -bottom-0.5 right-0 w-1 rounded-r-xs bg-red-900"
-                            />
-                          ) : null}
-                        </div>
+                        <BudgetRunwayBar
+                          categoryName={budget.category}
+                          percent={percent}
+                          status={status}
+                          thresholdPct={budget.thresholdPct}
+                          percentLabel={percentLabel}
+                        />
 
                         <div className="flex items-center justify-between text-[11px] tabular-nums">
                           <span className="text-zinc-600">

@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { AuthForm } from '@/src/components/auth/AuthForm'
 import { BrandMark } from '@/src/components/ui/FinanceChrome'
+import { resolveSafeNextPath } from '@/src/lib/auth-redirect'
 
 export const metadata: Metadata = {
   title: 'Sign in — Kuenta',
@@ -10,52 +11,62 @@ export const metadata: Metadata = {
 }
 
 interface LoginPageProps {
-  searchParams: Promise<{ error?: string | string[] }>
+  searchParams: Promise<{
+    error?: string | string[]
+    next?: string | string[]
+  }>
 }
 
-async function CallbackErrorBanner({
+async function LoginFormSection({
   searchParams,
-}: LoginPageProps): Promise<React.JSX.Element | null> {
+}: LoginPageProps): Promise<React.JSX.Element> {
   const resolvedParams = await searchParams
   const rawError = Array.isArray(resolvedParams.error)
     ? resolvedParams.error[0]
     : resolvedParams.error
+  const rawNext = Array.isArray(resolvedParams.next)
+    ? resolvedParams.next[0]
+    : resolvedParams.next
 
-  if (rawError !== 'auth_callback_failed') {
-    return null
-  }
+  const nextPath = rawNext ? resolveSafeNextPath(rawNext) : undefined
 
   return (
-    <div
-      role="alert"
-      className="flex items-start gap-2.5 rounded-sm border border-red-200 bg-red-50 px-3.5 py-3 text-sm leading-5 text-red-900"
-    >
-      <svg
-        className="mt-0.5 h-4 w-4 shrink-0 text-red-700"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.75}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <circle cx="12" cy="12" r="10" />
-        <line x1="12" x2="12" y1="8" y2="12" />
-        <line x1="12" x2="12.01" y1="16" y2="16" />
-      </svg>
-      <span>
-        Your verification link is invalid or has expired. Sign in with your
-        password below, or{' '}
-        <Link
-          href="/signup"
-          className="rounded-sm font-medium underline underline-offset-4 hover:text-red-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+    <>
+      {rawError === 'auth_callback_failed' ? (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-sm border border-red-200 bg-red-50 px-3.5 py-3 text-sm leading-5 text-red-900"
         >
-          request a new link
-        </Link>
-        .
-      </span>
-    </div>
+          <svg
+            className="mt-0.5 h-4 w-4 shrink-0 text-red-700"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.75}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" x2="12" y1="8" y2="12" />
+            <line x1="12" x2="12.01" y1="16" y2="16" />
+          </svg>
+          <span>
+            Your verification link is invalid or has expired. Sign in with your
+            password below, or{' '}
+            <Link
+              href="/signup"
+              className="rounded-sm font-medium underline underline-offset-4 hover:text-red-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+            >
+              request a new link
+            </Link>
+            .
+          </span>
+        </div>
+      ) : null}
+
+      <AuthForm mode="login" nextPath={nextPath} />
+    </>
   )
 }
 
@@ -85,11 +96,9 @@ export default function LoginPage({ searchParams }: LoginPageProps) {
             </p>
           </div>
 
-          <Suspense fallback={null}>
-            <CallbackErrorBanner searchParams={searchParams} />
+          <Suspense fallback={<AuthForm mode="login" />}>
+            <LoginFormSection searchParams={searchParams} />
           </Suspense>
-
-          <AuthForm mode="login" />
         </div>
       </main>
     </div>

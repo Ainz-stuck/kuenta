@@ -1,7 +1,24 @@
 export const DEFAULT_TIMEZONE = 'Asia/Manila';
 export const DEFAULT_CURRENCY = 'PHP';
 
+export const COMMON_TIMEZONES: readonly string[] = [
+  'Asia/Manila',
+  'Asia/Singapore',
+  'Asia/Tokyo',
+  'Asia/Hong_Kong',
+  'Asia/Dubai',
+  'UTC',
+  'Europe/London',
+  'Europe/Berlin',
+  'America/New_York',
+  'America/Chicago',
+  'America/Los_Angeles',
+  'Australia/Sydney',
+] as const;
+
 const MONTH_KEY_REGEX = /^(\d{4})-(0[1-9]|1[0-2])$/;
+const LOCAL_DATETIME_REGEX =
+  /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/;
 
 export function resolveSafeTimeZone(
   rawTimeZone: string | null | undefined
@@ -101,16 +118,17 @@ function getZonedDateParts(
   };
 }
 
-/**
- * Converts a wall-clock YYYY-MM-01 00:00:00 in an IANA timezone to its exact UTC ISO timestamp.
- */
-export function zonedMonthStartToUtcIso(
+function zonedWallClockToUtcIso(
   year: number,
   month1To12: number,
+  day: number,
+  hour: number,
+  minute: number,
+  second: number,
   timeZone: string
 ): string {
   const safeTimeZone = resolveSafeTimeZone(timeZone);
-  const utcGuess = Date.UTC(year, month1To12 - 1, 1, 0, 0, 0);
+  const utcGuess = Date.UTC(year, month1To12 - 1, day, hour, minute, second);
 
   const p1 = getZonedDateParts(utcGuess, safeTimeZone);
   const asUtc1 = Date.UTC(
@@ -134,6 +152,76 @@ export function zonedMonthStartToUtcIso(
   );
 
   return new Date(utcGuess - (asUtc2 - candidate)).toISOString();
+}
+
+/**
+ * Converts a wall-clock YYYY-MM-01 00:00:00 in an IANA timezone to its exact UTC ISO timestamp.
+ */
+export function zonedMonthStartToUtcIso(
+  year: number,
+  month1To12: number,
+  timeZone: string
+): string {
+  return zonedWallClockToUtcIso(year, month1To12, 1, 0, 0, 0, timeZone);
+}
+
+/**
+ * Formats an ISO timestamp or Date as 'YYYY-MM-DDTHH:mm' in the specified IANA timezone.
+ */
+export function formatDateTimeLocalInTimeZone(
+  isoOrDate: string | Date,
+  timeZone: string
+): string {
+  const instantMs =
+    isoOrDate instanceof Date ? isoOrDate.getTime() : Date.parse(isoOrDate);
+  if (!Number.isFinite(instantMs)) {
+    return '';
+  }
+  const safeTimeZone = resolveSafeTimeZone(timeZone);
+  const p = getZonedDateParts(instantMs, safeTimeZone);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${String(p.year).padStart(4, '0')}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
+}
+
+/**
+ * Parses a local wall-clock string ('YYYY-MM-DDTHH:mm' or 'YYYY-MM-DDTHH:mm:ss')
+ * in the specified IANA timezone into its exact UTC ISO timestamp, or null if invalid.
+ */
+export function zonedDateTimeLocalToUtcIso(
+  localDateTime: string,
+  timeZone: string
+): string | null {
+  const match = LOCAL_DATETIME_REGEX.exec(localDateTime.trim());
+  if (!match) {
+    return null;
+  }
+
+  const year = Number.parseInt(match[1], 10);
+  const month = Number.parseInt(match[2], 10);
+  const day = Number.parseInt(match[3], 10);
+  const hour = Number.parseInt(match[4], 10);
+  const minute = Number.parseInt(match[5], 10);
+  const second = match[6] ? Number.parseInt(match[6], 10) : 0;
+
+  // Reject impossible calendar dates like 2026-02-30
+  const check = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  return zonedWallClockToUtcIso(
+    year,
+    month,
+    day,
+    hour,
+    minute,
+    second,
+    timeZone
+  );
 }
 
 export function getMonthBoundsUtcIso(

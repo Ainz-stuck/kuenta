@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist } from "next/font/google";
+import { ToastProvider } from "@/src/components/ui/ToastProvider";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -13,14 +14,18 @@ export const metadata: Metadata = {
     "Track cash, local bank accounts, GCash, Maya, and credit cards in one centavo-exact PHP ledger with atomic transfers and monthly category budgets.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
   return (
     <html
       lang="en"
       className={`${geistSans.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-white text-zinc-950 font-sans antialiased">
-        {children}
+        <ToastProvider>{children}</ToastProvider>
       </body>
     </html>
   );

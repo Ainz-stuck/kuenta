@@ -2,27 +2,33 @@ import { Suspense } from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { createClient } from '@/src/lib/supabase/server';
-import {
-  DEFAULT_CURRENCY,
-  formatMonthDisplay,
-  resolveSafeTimeZone,
-} from '@/src/lib/dates';
-import {
-  applyTransactionFilters,
-  applyTransactionSort,
-  type TransactionFilters,
-} from '@/src/lib/transaction-filters';
-import {
-  monthSchema,
-  transactionTypeSchema,
-} from '@/src/lib/validators/finance';
+import { ExportCsvButton } from '@/src/components/transactions/ExportCsvButton';
 import {
   LedgerTable,
   type LedgerTransactionItem,
 } from '@/src/components/transactions/LedgerTable';
 import { QuickAddModal } from '@/src/components/transactions/QuickAddModal';
 import { AppHeader } from '@/src/components/ui/FinanceChrome';
+import {
+  formatMonthDisplay,
+  getCurrentMonthInTimeZone,
+  resolveSafeTimeZone,
+} from '@/src/lib/dates';
+import { resolveSafeCurrencyCode } from '@/src/lib/money';
+import { createClient } from '@/src/lib/supabase/server';
+import {
+  applyTransactionFilters,
+  applyTransactionSort,
+  type TransactionFilters,
+} from '@/src/lib/transaction-filters';
+import {
+  buildTransferLegsByGroup,
+  findTransferCounterpart,
+} from '@/src/lib/transfer-helpers';
+import {
+  monthSchema,
+  transactionTypeSchema,
+} from '@/src/lib/validators/finance';
 import type {
   AccountBalanceRow,
   AccountType,
@@ -32,9 +38,28 @@ import type {
 
 const PAGE_SIZE = 25;
 const uuidSchema = z.uuid();
+const MONTH_NUM_REGEX = /^(0[1-9]|1[0-2])$/;
+const YEAR_REGEX = /^\d{4}$/;
+
+const MONTH_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: '01', label: 'Jan' },
+  { value: '02', label: 'Feb' },
+  { value: '03', label: 'Mar' },
+  { value: '04', label: 'Apr' },
+  { value: '05', label: 'May' },
+  { value: '06', label: 'Jun' },
+  { value: '07', label: 'Jul' },
+  { value: '08', label: 'Aug' },
+  { value: '09', label: 'Sep' },
+  { value: '10', label: 'Oct' },
+  { value: '11', label: 'Nov' },
+  { value: '12', label: 'Dec' },
+];
 
 interface RawSearchParams {
   month?: string | string[];
+  monthNum?: string | string[];
+  year?: string | string[];
   accountId?: string | string[];
   wallet?: string | string[];
   categoryId?: string | string[];
@@ -97,11 +122,11 @@ function LedgerSkeleton() {
         </div>
 
         <div className="mt-6 grid grid-cols-1 gap-3 border-y border-zinc-200 bg-zinc-50/70 px-4 py-4 sm:grid-cols-2 sm:px-5 lg:grid-cols-12">
-          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-2" />
-          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-2" />
-          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-2" />
-          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-2" />
           <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-3" />
+          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-2" />
+          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-2" />
+          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-2" />
+          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-2" />
           <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-1" />
         </div>
 
@@ -134,11 +159,34 @@ async function LedgerWorkspace({
 }: {
   searchParams: Promise<RawSearchParams>;
 }) {
-  const raw = await searchParams;
+  const [raw, supabase] = await Promise.all([searchParams, createClient()]);
+
+  const { data: claimsData, error: claimsError } =
+    await supabase.auth.getClaims();
+  const userId =
+    typeof claimsData?.claims?.sub === 'string' ? claimsData.claims.sub : null;
+
+  if (claimsError || !userId) {
+    redirect('/login');
+  }
 
   const rawMonth = firstParam(raw.month);
-  const parsedMonth = rawMonth ? monthSchema.safeParse(rawMonth) : null;
-  const month = parsedMonth?.success ? parsedMonth.data : '';
+  const rawMonthNum = firstParam(raw.monthNum);
+  const rawYear = firstParam(raw.year);
+
+  let month = '';
+  if (rawMonth) {
+    const parsedMonth = monthSchema.safeParse(rawMonth);
+    if (parsedMonth.success) {
+      month = parsedMonth.data;
+    }
+  } else if (MONTH_NUM_REGEX.test(rawMonthNum) && YEAR_REGEX.test(rawYear)) {
+    const combined = `${rawYear}-${rawMonthNum}`;
+    const parsedCombined = monthSchema.safeParse(combined);
+    if (parsedCombined.success) {
+      month = parsedCombined.data;
+    }
+  }
 
   const rawAccountId = firstParam(raw.accountId) || firstParam(raw.wallet);
   const parsedAccountId = rawAccountId
@@ -166,17 +214,8 @@ async function LedgerWorkspace({
       ? Math.min(Math.floor(rawPage), 1_000_000)
       : 1;
 
-  const supabase = await createClient();
-  const { data: claimsData, error: claimsError } =
-    await supabase.auth.getClaims();
-  const userId =
-    typeof claimsData?.claims?.sub === 'string' ? claimsData.claims.sub : null;
-
-  if (claimsError || !userId) {
-    redirect('/login');
-  }
-
-  const [profileRes, activeWalletsRes, allWalletsRes, categoriesRes] =
+  // Fetch active wallets via RPC and ONLY archived wallets from accounts table (no redundant active wallet fetch)
+  const [profileRes, activeWalletsRes, archivedWalletsRes, categoriesRes] =
     await Promise.all([
       supabase
         .from('profiles')
@@ -188,7 +227,7 @@ async function LedgerWorkspace({
         .from('accounts')
         .select('id, name, type, is_archived')
         .eq('user_id', userId)
-        .order('is_archived', { ascending: true })
+        .eq('is_archived', true)
         .order('created_at', { ascending: true }),
       supabase
         .from('categories')
@@ -197,8 +236,7 @@ async function LedgerWorkspace({
         .order('name', { ascending: true }),
     ]);
 
-  const currencyCode =
-    profileRes.data?.currency_code?.trim() || DEFAULT_CURRENCY;
+  const currencyCode = resolveSafeCurrencyCode(profileRes.data?.currency_code);
   const timeZone = resolveSafeTimeZone(profileRes.data?.timezone);
 
   const activeWallets: Pick<
@@ -211,7 +249,17 @@ async function LedgerWorkspace({
     balance_minor: w.balance_minor,
   }));
 
-  const allWallets = allWalletsRes.data ?? [];
+  const archivedWallets = archivedWalletsRes.data ?? [];
+  const allWallets = [
+    ...activeWallets.map((w) => ({
+      id: w.id,
+      name: w.name,
+      type: w.type,
+      is_archived: false,
+    })),
+    ...archivedWallets,
+  ];
+
   const categories: Pick<CategoryRow, 'id' | 'name' | 'type'>[] =
     categoriesRes.data ?? [];
 
@@ -288,12 +336,12 @@ async function LedgerWorkspace({
   const queryError =
     profileRes.error?.message ??
     activeWalletsRes.error?.message ??
-    allWalletsRes.error?.message ??
+    archivedWalletsRes.error?.message ??
     categoriesRes.error?.message ??
     txRes.error?.message ??
     null;
 
-  // Resolve counterpart wallet names for any atomic transfers shown on this page
+  // Resolve counterpart wallet IDs and names for atomic transfers shown on this page
   const transferGroupIds = Array.from(
     new Set(
       rawRows
@@ -302,7 +350,7 @@ async function LedgerWorkspace({
     )
   );
 
-  const transferLegsByGroup = new Map<
+  let transferLegsByGroup = new Map<
     string,
     Array<{ id: string; account_id: string }>
   >();
@@ -314,25 +362,34 @@ async function LedgerWorkspace({
       .eq('user_id', userId)
       .in('transfer_group_id', transferGroupIds);
 
-    for (const leg of transferLegs ?? []) {
-      if (!leg.transfer_group_id) continue;
-      const existing = transferLegsByGroup.get(leg.transfer_group_id) ?? [];
-      existing.push({ id: leg.id, account_id: leg.account_id });
-      transferLegsByGroup.set(leg.transfer_group_id, existing);
-    }
+    transferLegsByGroup = buildTransferLegsByGroup(transferLegs ?? []);
   }
 
   const ledgerItems: LedgerTransactionItem[] = rawRows.map((row) => {
     const wallet = walletById.get(row.account_id);
-    let counterpartAccountName: string | null = null;
+    const peer = findTransferCounterpart(row, transferLegsByGroup);
+    const counterpartAccountId = peer?.account_id ?? null;
+    const counterpartAccountName = counterpartAccountId
+      ? (walletById.get(counterpartAccountId)?.name ?? null)
+      : null;
 
-    if (row.transfer_group_id) {
-      const legs = transferLegsByGroup.get(row.transfer_group_id) ?? [];
-      const peer = legs.find((leg) => leg.id !== row.id);
-      if (peer) {
-        counterpartAccountName = walletById.get(peer.account_id)?.name ?? null;
-      }
-    }
+    const isInflow = row.type === 'income';
+    const transferFromAccountId = row.transfer_group_id
+      ? isInflow
+        ? counterpartAccountId
+        : row.account_id
+      : null;
+    const transferToAccountId = row.transfer_group_id
+      ? isInflow
+        ? row.account_id
+        : counterpartAccountId
+      : null;
+    const transferFromAccountName = transferFromAccountId
+      ? (walletById.get(transferFromAccountId)?.name ?? null)
+      : null;
+    const transferToAccountName = transferToAccountId
+      ? (walletById.get(transferToAccountId)?.name ?? null)
+      : null;
 
     return {
       id: row.id,
@@ -348,6 +405,10 @@ async function LedgerWorkspace({
       occurred_at: row.occurred_at,
       transfer_group_id: row.transfer_group_id,
       counterpart_account_name: counterpartAccountName,
+      transfer_from_account_id: transferFromAccountId,
+      transfer_to_account_id: transferToAccountId,
+      transfer_from_account_name: transferFromAccountName,
+      transfer_to_account_name: transferToAccountName,
       note: row.note,
     };
   });
@@ -367,6 +428,23 @@ async function LedgerWorkspace({
   const showingStart = totalCount === 0 ? 0 : rangeFrom + 1;
   const showingEnd = Math.min(rangeFrom + ledgerItems.length, totalCount);
 
+  const currentYear = Number.parseInt(
+    getCurrentMonthInTimeZone(timeZone).slice(0, 4),
+    10
+  );
+  const selectedMonthNum = month ? month.slice(5, 7) : '';
+  const selectedYearNum = month
+    ? Number.parseInt(month.slice(0, 4), 10)
+    : YEAR_REGEX.test(rawYear)
+      ? Number.parseInt(rawYear, 10)
+      : currentYear;
+  const minYear = Math.min(2020, currentYear - 5, selectedYearNum);
+  const maxYear = Math.max(currentYear + 2, selectedYearNum);
+  const yearOptions = Array.from(
+    { length: maxYear - minYear + 1 },
+    (_, idx) => String(maxYear - idx)
+  );
+
   return (
     <div className="min-h-screen bg-white text-zinc-950">
       <AppHeader
@@ -377,6 +455,7 @@ async function LedgerWorkspace({
             wallets={activeWallets}
             categories={categories}
             currencyCode={currencyCode}
+            timeZone={timeZone}
             triggerLabel="Quick add"
           />
         }
@@ -390,8 +469,14 @@ async function LedgerWorkspace({
             </h1>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-600 tabular-nums">
               <p>
-                {month ? `${formatMonthDisplay(month, 'long')} · ` : 'All periods · '}
-                {totalCount === 1 ? '1 entry' : `${totalCount} entries`}
+                {month
+                  ? `${formatMonthDisplay(month, 'long')} · `
+                  : 'All periods · '}
+                {txRes.error
+                  ? 'Unavailable'
+                  : totalCount === 1
+                    ? '1 entry'
+                    : `${totalCount} entries`}
                 {` · ${timeZone}`}
               </p>
               {hasActiveFilters && (
@@ -410,55 +495,14 @@ async function LedgerWorkspace({
             </div>
           </div>
 
-          {totalCount === 0 ? (
-            <span
-              aria-disabled="true"
-              className="inline-flex shrink-0 cursor-not-allowed items-center gap-2 whitespace-nowrap rounded-sm border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-sm font-medium text-zinc-400"
-            >
-              <svg
-                className="h-4 w-4 shrink-0 text-zinc-400"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.75}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12 3v12" />
-                <path d="m7 10 5 5 5-5" />
-                <path d="M4 19h16" />
-              </svg>
-              <span>Export CSV</span>
-            </span>
-          ) : (
-            <a
-              href={exportHref}
-              download
-              className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-sm border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-900 tabular-nums transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-            >
-              <svg
-                className="h-4 w-4 shrink-0 text-zinc-600"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.75}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12 3v12" />
-                <path d="m7 10 5 5 5-5" />
-                <path d="M4 19h16" />
-              </svg>
-              <span>
-                {hasActiveFilters ? `Export CSV (${totalCount})` : 'Export CSV'}
-              </span>
-            </a>
-          )}
+          <ExportCsvButton
+            exportHref={exportHref}
+            label={hasActiveFilters ? `Export CSV (${totalCount})` : 'Export CSV'}
+            disabled={totalCount === 0 || Boolean(txRes.error)}
+          />
         </div>
 
-        {/* Flat hairline filter bar */}
+        {/* Flat hairline filter bar with cross-browser Month + Year selects */}
         <form
           key={currentHref}
           method="get"
@@ -467,20 +511,46 @@ async function LedgerWorkspace({
           className="mt-6 border-y border-zinc-200 bg-zinc-50/70 px-4 py-4 sm:px-5"
         >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
-            <div className="min-w-0 lg:col-span-2">
-              <label
-                htmlFor="filter-month"
-                className="block text-xs font-medium text-zinc-700"
-              >
-                Month
-              </label>
-              <input
-                id="filter-month"
-                name="month"
-                type="month"
-                defaultValue={month}
-                className="mt-1 block h-9 w-full min-w-0 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-base text-zinc-950 tabular-nums sm:text-sm focus:border-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-              />
+            <div className="min-w-0 lg:col-span-3">
+              <span className="block text-xs font-medium text-zinc-700">
+                Period
+              </span>
+              <div className="mt-1 grid grid-cols-2 gap-1.5">
+                <label htmlFor="filter-month-num" className="sr-only">
+                  Month
+                </label>
+                <select
+                  id="filter-month-num"
+                  name="monthNum"
+                  defaultValue={selectedMonthNum}
+                  aria-label="Filter by month"
+                  className="block h-9 w-full min-w-0 rounded-sm border border-zinc-300 bg-white px-2 py-1.5 text-base text-zinc-950 sm:text-sm focus:border-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                >
+                  <option value="">All months</option>
+                  {MONTH_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+
+                <label htmlFor="filter-year" className="sr-only">
+                  Year
+                </label>
+                <select
+                  id="filter-year"
+                  name="year"
+                  defaultValue={String(selectedYearNum)}
+                  aria-label="Filter by year"
+                  className="block h-9 w-full min-w-0 rounded-sm border border-zinc-300 bg-white px-2 py-1.5 text-base tabular-nums text-zinc-950 sm:text-sm focus:border-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                >
+                  {yearOptions.map((yr) => (
+                    <option key={yr} value={yr}>
+                      {yr}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             <div className="min-w-0 lg:col-span-2">
@@ -561,7 +631,7 @@ async function LedgerWorkspace({
               </select>
             </div>
 
-            <div className="min-w-0 lg:col-span-3">
+            <div className="min-w-0 lg:col-span-2">
               <label
                 htmlFor="filter-q"
                 className="block text-xs font-medium text-zinc-700"
@@ -624,17 +694,25 @@ async function LedgerWorkspace({
         )}
 
         <div className="mt-6">
-          <LedgerTable
-            transactions={ledgerItems}
-            currencyCode={currencyCode}
-            timeZone={timeZone}
-            hasActiveFilters={hasActiveFilters}
-            clearFiltersHref="/transactions"
-          />
+          {txRes.error ? (
+            <div className="border-y border-zinc-200 bg-zinc-50/50 px-4 py-8 text-center text-sm text-zinc-600">
+              Ledger entries could not be loaded. Use Retry above to try again.
+            </div>
+          ) : (
+            <LedgerTable
+              transactions={ledgerItems}
+              activeWallets={activeWallets}
+              categories={categories}
+              currencyCode={currencyCode}
+              timeZone={timeZone}
+              hasActiveFilters={hasActiveFilters}
+              clearFiltersHref="/transactions"
+            />
+          )}
         </div>
 
         {/* Pagination footer */}
-        {totalCount > 0 && (
+        {!txRes.error && totalCount > 0 && (
           <nav
             aria-label="Ledger pagination"
             className="mt-4 flex flex-wrap items-center justify-between gap-3 py-2 text-sm text-zinc-600"

@@ -184,12 +184,34 @@ export type Database = {
           is_archived: boolean;
         }[];
       };
+      get_archived_account_balances: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          id: string;
+          name: string;
+          type: AccountType;
+          initial_balance_minor: number;
+          balance_minor: number;
+          is_archived: boolean;
+        }[];
+      };
       create_transfer: {
         Args: {
           p_from_account: string;
           p_to_account: string;
           p_amount_minor: number;
           p_occurred_at?: string;
+          p_note?: string | null;
+        };
+        Returns: string;
+      };
+      update_transfer: {
+        Args: {
+          p_transfer_group_id: string;
+          p_from_account: string;
+          p_to_account: string;
+          p_amount_minor: number;
+          p_occurred_at: string;
           p_note?: string | null;
         };
         Returns: string;

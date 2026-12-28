@@ -5,11 +5,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { deleteBudget, upsertBudget } from '@/src/actions/budgets';
 import {
-  BUDGET_STATUS_META,
+  BudgetRunwayBar,
   BudgetStatusBadge,
   EmptyState,
   MoneyDisplay,
 } from '@/src/components/ui/FinanceChrome';
+import { useToast } from '@/src/components/ui/ToastProvider';
 import { formatMonthDisplay } from '@/src/lib/dates';
 import {
   formatMinorDecimal,
@@ -38,6 +39,7 @@ export function BudgetList({
   compact = false,
 }: BudgetListProps): React.JSX.Element {
   const router = useRouter();
+  const { toast } = useToast();
   const idPrefix = useId();
   const formSectionRef = useRef<HTMLElement>(null);
   const limitInputRef = useRef<HTMLInputElement>(null);
@@ -59,10 +61,26 @@ export function BudgetList({
     return unbudgeted?.id ?? expenseCategories[0]?.id ?? '';
   }, [budgetedCategoryIds, expenseCategories]);
 
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string>(defaultCategoryId);
-  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
-  const [limitInput, setLimitInput] = useState('');
-  const [thresholdInput, setThresholdInput] = useState('80');
+  const initialDefaultBudget = useMemo(
+    () => budgets.find((b) => b.category_id === defaultCategoryId) ?? null,
+    [budgets, defaultCategoryId]
+  );
+
+  const [selectedCategoryId, setSelectedCategoryId] =
+    useState<string>(defaultCategoryId);
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(
+    null
+  );
+  const [limitInput, setLimitInput] = useState(() =>
+    initialDefaultBudget
+      ? formatMinorDecimal(initialDefaultBudget.limit_minor)
+      : ''
+  );
+  const [thresholdInput, setThresholdInput] = useState(() =>
+    initialDefaultBudget
+      ? String(initialDefaultBudget.alert_threshold_pct)
+      : '80'
+  );
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [actionError, setActionError] = useState<string | null>(null);
@@ -118,8 +136,15 @@ export function BudgetList({
   function handleCancelEdit() {
     setEditingCategoryId(null);
     setSelectedCategoryId(defaultCategoryId);
-    setLimitInput('');
-    setThresholdInput('80');
+    const fallbackBudget = budgets.find(
+      (b) => b.category_id === defaultCategoryId
+    );
+    setLimitInput(
+      fallbackBudget ? formatMinorDecimal(fallbackBudget.limit_minor) : ''
+    );
+    setThresholdInput(
+      fallbackBudget ? String(fallbackBudget.alert_threshold_pct) : '80'
+    );
     setFormError(null);
     setFieldErrors({});
   }
@@ -129,7 +154,18 @@ export function BudgetList({
     if (editingCategoryId && editingCategoryId !== nextCategoryId) {
       setEditingCategoryId(null);
     }
-    clearFieldError('category_id');
+
+    const existing = budgets.find((b) => b.category_id === nextCategoryId);
+    if (existing) {
+      setLimitInput(formatMinorDecimal(existing.limit_minor));
+      setThresholdInput(String(existing.alert_threshold_pct));
+    } else {
+      setLimitInput('');
+      setThresholdInput('80');
+    }
+
+    setFormError(null);
+    setFieldErrors({});
   }
 
   function handleSaveBudget(event: React.FormEvent<HTMLFormElement>) {
@@ -167,11 +203,15 @@ export function BudgetList({
       parsedThreshold > 100
     ) {
       setFieldErrors({
-        alert_threshold_pct: ['Alert threshold must be a whole number from 1 to 100.'],
+        alert_threshold_pct: [
+          'Alert threshold must be a whole number from 1 to 100.',
+        ],
       });
       setFormError('Check the alert threshold percentage.');
       return;
     }
+
+    const wasUpdating = isUpdatingExisting;
 
     startSaveTransition(async () => {
       try {
@@ -191,11 +231,28 @@ export function BudgetList({
         }
 
         setEditingCategoryId(null);
-        if (!isUpdatingExisting) {
-          setSelectedCategoryId('');
+        if (!wasUpdating) {
+          const nextUnbudgeted = expenseCategories.find(
+            (cat) =>
+              cat.id !== activeCategoryId && !budgetedCategoryIds.has(cat.id)
+          );
+          if (nextUnbudgeted) {
+            setSelectedCategoryId(nextUnbudgeted.id);
+            setLimitInput('');
+            setThresholdInput('80');
+          } else {
+            setSelectedCategoryId(activeCategoryId);
+            setLimitInput(formatMinorDecimal(limitMinor));
+            setThresholdInput(String(parsedThreshold));
+          }
+        } else {
+          setLimitInput(formatMinorDecimal(limitMinor));
+          setThresholdInput(String(parsedThreshold));
         }
-        setLimitInput('');
-        setThresholdInput('80');
+        toast({
+          message: wasUpdating ? 'Budget updated' : 'Budget saved',
+          tone: 'success',
+        });
         router.refresh();
       } catch {
         setFormError(
@@ -226,6 +283,7 @@ export function BudgetList({
         if (editingCategoryId === categoryId) {
           handleCancelEdit();
         }
+        toast({ message: 'Budget deleted', tone: 'success' });
         router.refresh();
       } catch {
         setActionError(
@@ -264,8 +322,8 @@ export function BudgetList({
 
           {expenseCategories.length === 0 ? (
             <p className="text-sm text-zinc-600">
-              No expense categories are available yet. Add an expense category before
-              setting a monthly budget.
+              No expense categories are available yet. Add an expense category
+              before setting a monthly budget.
             </p>
           ) : (
             <form
@@ -301,7 +359,9 @@ export function BudgetList({
                     name="category_id"
                     disabled={isSaving}
                     value={activeCategoryId}
-                    onChange={(event) => handleCategoryChange(event.target.value)}
+                    onChange={(event) =>
+                      handleCategoryChange(event.target.value)
+                    }
                     className="w-full rounded-sm border border-zinc-300 bg-white px-3 py-2 text-base text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100 sm:text-sm"
                   >
                     {expenseCategories.map((category) => {
@@ -340,7 +400,9 @@ export function BudgetList({
                     }}
                     aria-invalid={Boolean(limitError)}
                     aria-describedby={
-                      limitError ? `${limitFieldId}-error` : `${limitFieldId}-hint`
+                      limitError
+                        ? `${limitFieldId}-error`
+                        : `${limitFieldId}-hint`
                     }
                     className={`w-full rounded-sm border bg-white px-3 py-2 text-right text-base tabular-nums text-zinc-950 placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100 sm:text-sm ${
                       limitError ? 'border-red-600' : 'border-zinc-300'
@@ -405,15 +467,17 @@ export function BudgetList({
 
               {limitError || thresholdError ? (
                 <div role="alert" className="space-y-0.5 text-xs text-red-700">
-                  {limitError ? <p id={`${limitFieldId}-error`}>{limitError}</p> : null}
+                  {limitError ? (
+                    <p id={`${limitFieldId}-error`}>{limitError}</p>
+                  ) : null}
                   {thresholdError ? (
                     <p id={`${thresholdFieldId}-error`}>{thresholdError}</p>
                   ) : null}
                 </div>
               ) : (
                 <p id={`${limitFieldId}-hint`} className="text-xs text-zinc-600">
-                  Enter monthly limits in {currencyCode} (e.g. 5,000.00). Default alert
-                  threshold is 80%.
+                  Enter monthly limits in {currencyCode} (e.g. 5,000.00).
+                  Default alert threshold is 80%.
                 </p>
               )}
             </form>
@@ -437,7 +501,7 @@ export function BudgetList({
           description={
             compact
               ? 'Set category spending limits to track budget headroom and 80% warning thresholds before overspending.'
-              : 'Pick an expense category above and enter a peso limit (e.g. 5,000.00) to track your monthly spending runway.'
+              : 'Pick an expense category above and enter a limit (e.g. 5,000.00) to track your monthly spending runway.'
           }
           action={
             compact ? (
@@ -466,14 +530,16 @@ export function BudgetList({
               budget.spent_minor,
               budget.limit_minor
             );
-            const fillWidthPct = Math.min(Math.max(percent, 0), 100);
             const percentDisplay =
-              percent % 1 === 0 ? `${percent.toFixed(0)}%` : `${percent.toFixed(1)}%`;
-            const meta = BUDGET_STATUS_META[status];
+              percent % 1 === 0
+                ? `${percent.toFixed(0)}%`
+                : `${percent.toFixed(1)}%`;
             const isOver = budget.remaining_minor < 0;
-            const isRowConfirming = !compact && confirmDeleteId === budget.budget_id;
+            const isRowConfirming =
+              !compact && confirmDeleteId === budget.budget_id;
             const isRowDeleting = isDeleting && deletingId === budget.budget_id;
-            const isRowEditing = !compact && editingCategoryId === budget.category_id;
+            const isRowEditing =
+              !compact && editingCategoryId === budget.category_id;
             const thresholdCaption =
               status === 'exceeded'
                 ? `Exceeded 100% limit · alert tick at ${thresholdPct}%`
@@ -590,45 +656,19 @@ export function BudgetList({
                     </div>
                   </div>
 
-                  {/* Signature Move: Inline Budget Runway Bar with explicit threshold tick */}
-                  <div className="flex items-center gap-3">
-                    <div
-                      role="progressbar"
-                      aria-valuenow={Math.min(Math.round(percent), 100)}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuetext={`${percentDisplay} used (${meta.label})`}
-                      aria-label={`${budget.category_name} monthly budget: ${percentDisplay} used (${meta.label}), alert threshold at ${thresholdPct}%`}
-                      className="relative h-2 flex-1 rounded-xs bg-zinc-100 ring-1 ring-inset ring-zinc-200/80"
-                    >
-                      <div
-                        className={`h-full rounded-xs transition-[width] duration-200 motion-reduce:transition-none ${meta.barClass}`}
-                        style={{ width: `${fillWidthPct}%` }}
-                      />
-                      {!(thresholdPct === 100 && status === 'exceeded') ? (
-                        <span
-                          aria-hidden="true"
-                          title={`Alert threshold: ${thresholdPct}%`}
-                          className="pointer-events-none absolute -top-1 -bottom-1 w-0.5 -translate-x-1/2 bg-zinc-700"
-                          style={{ left: `${thresholdPct}%` }}
-                        />
-                      ) : null}
-                      {status === 'exceeded' ? (
-                        <span
-                          aria-hidden="true"
-                          title="Budget limit exceeded"
-                          className="pointer-events-none absolute -top-0.5 -bottom-0.5 w-1 -translate-x-full rounded-xs bg-red-900"
-                          style={{ left: '100%' }}
-                        />
-                      ) : null}
-                    </div>
-                  </div>
+                  <BudgetRunwayBar
+                    categoryName={budget.category_name}
+                    percent={percent}
+                    status={status}
+                    thresholdPct={thresholdPct}
+                    percentLabel={percentDisplay}
+                  />
 
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="tabular-nums text-zinc-600">
                       {thresholdCaption}
                     </span>
-                    <span className="font-medium tabular-nums text-right">
+                    <span className="text-right font-medium tabular-nums">
                       {isOver ? (
                         <span className="text-red-700">
                           Over by{' '}
@@ -641,7 +681,9 @@ export function BudgetList({
                       ) : (
                         <span
                           className={
-                            status === 'warning' ? 'text-zinc-950' : 'text-zinc-600'
+                            status === 'warning'
+                              ? 'text-zinc-950'
+                              : 'text-zinc-600'
                           }
                         >
                           <MoneyDisplay

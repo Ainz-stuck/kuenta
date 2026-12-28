@@ -1,11 +1,46 @@
 import type { BudgetStatus } from '@/src/types/database.types';
 
+export const MAX_MONETARY_MINOR = 1_000_000_000_000;
+
+export const SUPPORTED_CURRENCIES = [
+  { code: 'PHP', label: 'PHP — Philippine Peso (₱)' },
+  { code: 'USD', label: 'USD — US Dollar ($)' },
+  { code: 'SGD', label: 'SGD — Singapore Dollar (S$)' },
+  { code: 'EUR', label: 'EUR — Euro (€)' },
+  { code: 'GBP', label: 'GBP — British Pound (£)' },
+  { code: 'AUD', label: 'AUD — Australian Dollar (A$)' },
+  { code: 'CAD', label: 'CAD — Canadian Dollar (C$)' },
+  { code: 'HKD', label: 'HKD — Hong Kong Dollar (HK$)' },
+  { code: 'MYR', label: 'MYR — Malaysian Ringgit (RM)' },
+  { code: 'AED', label: 'AED — UAE Dirham (AED)' },
+] as const;
+
+export type SupportedCurrencyCode = (typeof SUPPORTED_CURRENCIES)[number]['code'];
+
+const SUPPORTED_CURRENCY_SET = new Set<string>(
+  SUPPORTED_CURRENCIES.map((currency) => currency.code)
+);
+
 const MONEY_INPUT_REGEX = /^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/;
-const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
+const MAX_MONETARY_BIGINT = BigInt(MAX_MONETARY_MINOR);
 
 export interface ParseMoneyOptions {
   allowZero?: boolean;
   allowNegative?: boolean;
+}
+
+/**
+ * Resolves a raw currency code to one of Kuenta's supported 2-decimal ISO-4217 codes,
+ * falling back to 'PHP' if missing or unsupported.
+ */
+export function resolveSafeCurrencyCode(
+  raw: string | null | undefined
+): SupportedCurrencyCode {
+  const normalized = raw?.trim().toUpperCase();
+  if (normalized && SUPPORTED_CURRENCY_SET.has(normalized)) {
+    return normalized as SupportedCurrencyCode;
+  }
+  return 'PHP';
 }
 
 /**
@@ -32,8 +67,13 @@ export function parseMoneyToMinor(
   const absMinorBigInt = BigInt(wholePart) * BigInt(100) + BigInt(minorPart);
   const minorBigInt = isNegative ? -absMinorBigInt : absMinorBigInt;
 
-  if (minorBigInt > MAX_SAFE_BIGINT || minorBigInt < -MAX_SAFE_BIGINT) {
-    throw new Error('Amount exceeds maximum safe integer');
+  if (
+    minorBigInt > MAX_MONETARY_BIGINT ||
+    minorBigInt < -MAX_MONETARY_BIGINT
+  ) {
+    throw new Error(
+      'Amount exceeds the maximum supported limit of 10,000,000,000.00'
+    );
   }
 
   const minor = Number(minorBigInt);
@@ -102,13 +142,23 @@ export function formatMoney(
   const decimal = formatMinorDecimal(
     amountMinor
   ) as Intl.StringNumericLiteral;
+  const safeCurrency = resolveSafeCurrencyCode(currencyCode);
 
-  return new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency: currencyCode,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(decimal);
+  try {
+    return new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency: safeCurrency,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(decimal);
+  } catch {
+    return new Intl.NumberFormat('en-PH', {
+      style: 'currency',
+      currency: 'PHP',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(decimal);
+  }
 }
 
 /**
@@ -143,6 +193,7 @@ export function getBudgetStatus(
   }
 
   const spentScaled = BigInt(Math.trunc(spentMinor)) * BigInt(100);
-  const thresholdScaled = BigInt(Math.trunc(limitMinor)) * BigInt(Math.trunc(alertThresholdPct));
+  const thresholdScaled =
+    BigInt(Math.trunc(limitMinor)) * BigInt(Math.trunc(alertThresholdPct));
   return spentScaled >= thresholdScaled ? 'warning' : 'ok';
 }

@@ -28,10 +28,10 @@ Unlike brittle bank-synced trackers (which break frequently or miss local cash a
 
 ## Capabilities and Constraints
 
-- **Architecture & codebase:** Existing Next.js 16 (App Router, TypeScript, Tailwind CSS v4) scaffold in `my-app/`, planned with Supabase (PostgreSQL, Auth, `@supabase/ssr`, Row-Level Security, `SECURITY INVOKER` RPCs), shadcn/ui, Lucide Icons, Recharts, Zod, Vitest, and Playwright as defined in `architecture.md`.
-- **Financial precision:** All monetary values are stored as integer minor units (`BIGINT` centavos/cents) and formatted at the UI boundary via `Intl.NumberFormat`. Default currency is `PHP` (`₱`, configurable via `profiles.currency_code`) and default timezone is `Asia/Manila` (`profiles.timezone`).
-- **Wallets:** Four wallet types (`cash`, `bank`, `e_wallet`, `credit_card`), with a default `"Cash"` wallet auto-provisioned on signup and live balances computed via `get_account_balances()`.
-- **Atomic transfers:** Wallet-to-wallet transfers create two linked rows sharing a `transfer_group_id` via `create_transfer` RPC and are excluded from income/expense analytics and budget calculations.
+- **Architecture & codebase:** Built Next.js 16 (App Router, TypeScript, Tailwind CSS v4) application in `my-app/`, backed by Supabase (PostgreSQL, Auth, `@supabase/ssr`, Row-Level Security, `SECURITY INVOKER` / `SECURITY DEFINER` RPCs), zero-dependency UI primitives (`FinanceChrome`, `ToastProvider`, native `<dialog>`) and inline SVG charts/icons, Zod validation, Vitest unit/route/action/proxy tests, and a two-user SQL RLS audit as documented in `architecture.md`.
+- **Financial precision:** All monetary values are stored as integer minor units (`BIGINT` centavos/cents, capped at `1,000,000,000,000` minor units per single entry) and formatted at the UI boundary via `Intl.NumberFormat`. Default currency is `PHP` (`₱`, configurable across 10 curated 2-decimal currencies in `/settings` via `profiles.currency_code`) and default timezone is `Asia/Manila` (`profiles.timezone`).
+- **Wallets:** Four wallet types (`cash`, `bank`, `e_wallet`, `credit_card`), with a default `"Cash"` wallet auto-provisioned on signup, live active balances via `get_account_balances()`, and archived wallet balance visibility & restore via `get_archived_account_balances()`.
+- **Atomic transfers:** Wallet-to-wallet transfers create, edit, and delete two linked rows sharing a `transfer_group_id` via `create_transfer`, `update_transfer`, and `delete_transfer` RPCs and are excluded from income/expense analytics and budget calculations.
 - **Monthly category budgets:** Scoped per `YYYY-MM` in the user's local timezone with three threshold states: normal (`<80%`), warning (`80–99%`), and exceeded (`>=100%`), with configurable `alert_threshold_pct` (default `80`).
 - **Categories, analytics & export:** System preset categories plus user custom categories (`expense` and `income`); category donut and monthly income-vs-expense charts; authenticated RFC-4180 CSV export with formula-injection protection.
 - **Security model:** Database-enforced multi-tenant isolation via PostgreSQL RLS (`(select auth.uid()) = user_id`), `getClaims()` for SSR reads, and `getUser()` before writes.
@@ -50,9 +50,13 @@ Unlike brittle bank-synced trackers (which break frequently or miss local cash a
 
 ## Evidence on Hand
 
-- `architecture.md`: Complete technical specification, PostgreSQL schema, RLS policies, RPC design, business rules, and 4-phase implementation roadmap.
-- `my-app/`: Default Next.js 16.5.3 + Tailwind CSS v4 starter scaffold (no product UI, Supabase migrations, or domain code built yet).
-- **Absences (do not fabricate):** No real user testimonials, customer counts, press mentions, performance benchmarks, screenshots, or brand/logo image assets exist yet.
+- `architecture.md`: Complete technical specification, PostgreSQL schema, RLS policies, RPC design, business rules, and implementation blueprint.
+- `DESIGN.md`: Complete "BSP Mint Slip" design system specification covering colors, typography, layout rhythm, budget runway bars, settings chrome, and flat toasts.
+- `my-app/`: Built Next.js 16 + TypeScript + Tailwind CSS v4 application including:
+  - Public landing page (`/`), full Supabase Auth & password recovery (`/login`, `/signup`, `/forgot-password`, `/reset-password`, `/auth/callback`), and protected workspace (`/dashboard`, `/transactions`, `/budgets`, `/settings`).
+  - PostgreSQL migrations `0001`–`0005` with RLS policies, signup trigger, idempotent preset categories, immutable category-type trigger, urgency-sorted budget summaries, archived wallet balances RPC, and atomic transfer create/update/delete RPCs.
+  - Server Actions (`accounts`, `transactions`, `budgets`, `categories`, `profile`), keyset-paginated CSV export route (`/api/transactions/export`) with `Counterpart Wallet` resolution and formula neutralization, Vitest automated test suite (`tests/unit/`), and two-user RLS isolation audit (`tests/security/rls_audit.sql`).
+- **Absences (do not fabricate):** No real user testimonials, customer counts, press mentions, or production performance benchmarks exist yet.
 
 ## Product Principles
 

@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { mapDbError } from '@/src/lib/db-errors';
 import { createClient } from '@/src/lib/supabase/server';
 import {
   archiveAccountSchema,
@@ -47,7 +48,10 @@ export async function createAccount(
     .single();
 
   if (error || !data) {
-    return { success: false, error: error?.message ?? 'Failed to create account' };
+    return {
+      success: false,
+      error: mapDbError(error, 'Failed to create wallet'),
+    };
   }
 
   revalidatePath('/dashboard');
@@ -88,10 +92,13 @@ export async function renameAccount(
     .maybeSingle();
 
   if (error) {
-    return { success: false, error: error.message };
+    return {
+      success: false,
+      error: mapDbError(error, 'Failed to rename wallet'),
+    };
   }
   if (!data) {
-    return { success: false, error: 'Account not found' };
+    return { success: false, error: 'Wallet not found' };
   }
 
   revalidatePath('/dashboard');
@@ -132,10 +139,13 @@ export async function archiveAccount(
     .maybeSingle();
 
   if (error) {
-    return { success: false, error: error.message };
+    return {
+      success: false,
+      error: mapDbError(error, 'Failed to update wallet'),
+    };
   }
   if (!data) {
-    return { success: false, error: 'Account not found' };
+    return { success: false, error: 'Wallet not found' };
   }
 
   revalidatePath('/dashboard');

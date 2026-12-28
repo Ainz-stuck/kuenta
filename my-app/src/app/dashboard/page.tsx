@@ -13,97 +13,54 @@ import {
   AppHeader,
   EmptyState,
   MoneyDisplay,
+  MonthStepper,
   StatCard,
+  TransactionTypeBadge,
 } from '@/src/components/ui/FinanceChrome';
 import {
-  DEFAULT_CURRENCY,
   formatLedgerShortDate,
   formatMonthDisplay,
   getCurrentMonthInTimeZone,
   resolveSafeTimeZone,
   shiftMonth,
 } from '@/src/lib/dates';
+import { resolveSafeCurrencyCode } from '@/src/lib/money';
 import { createClient } from '@/src/lib/supabase/server';
+import {
+  buildTransferLegsByGroup,
+  findTransferCounterpart,
+  resolveTransferTitle,
+} from '@/src/lib/transfer-helpers';
 import { monthSchema } from '@/src/lib/validators/finance';
 import type {
   AccountBalanceRow,
   CategoryRow,
   MonthlyBudgetSummaryRow,
-  TransactionType,
 } from '@/src/types/database.types';
-
-function RecentLedgerTypeBadge({
-  isTransfer,
-  type,
-}: {
-  isTransfer: boolean;
-  type: TransactionType;
-}) {
-  if (isTransfer) {
-    return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-xs border border-zinc-300 bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium leading-none text-zinc-800">
-        <svg
-          className="h-3 w-3 shrink-0 text-zinc-700"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.75}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M8 7h12m0 0-3.5-3.5M20 7l-3.5 3.5" />
-          <path d="M16 17H4m0 0 3.5 3.5M4 17l3.5-3.5" />
-        </svg>
-        <span>Transfer</span>
-      </span>
-    );
-  }
-
-  if (type === 'income') {
-    return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-xs border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium leading-none text-emerald-900">
-        <svg
-          className="h-3 w-3 shrink-0 text-emerald-800"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.75}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M7 17 17 7" />
-          <path d="M8 7h9v9" />
-        </svg>
-        <span>Income</span>
-      </span>
-    );
-  }
-
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-xs border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[11px] font-medium leading-none text-zinc-800">
-      <svg
-        className="h-3 w-3 shrink-0 text-zinc-600"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.75}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M17 7 7 17" />
-        <path d="M16 17H7V8" />
-      </svg>
-      <span>Expense</span>
-    </span>
-  );
-}
 
 type DashboardSearchParams = Promise<{
   month?: string | string[];
 }>;
+
+function SectionUnavailable({
+  message,
+  retryHref,
+}: {
+  message: string;
+  retryHref: string;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-y border-zinc-200 bg-zinc-50/50 px-4 py-6 text-sm text-zinc-600">
+      <span>{message}</span>
+      <Link
+        href={retryHref}
+        className="rounded-sm border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-900 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+      >
+        Retry
+      </Link>
+    </div>
+  );
+}
 
 function DashboardSkeleton() {
   return (
@@ -201,50 +158,36 @@ async function DashboardContent({
     redirect('/login');
   }
 
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('currency_code, timezone')
-    .eq('id', userId)
-    .maybeSingle();
-
-  const currencyCode = profile?.currency_code?.trim() || DEFAULT_CURRENCY;
-  const timeZone = resolveSafeTimeZone(profile?.timezone);
-
   const rawMonthParam = Array.isArray(resolvedParams.month)
     ? resolvedParams.month[0]
     : resolvedParams.month;
-  const parsedMonth = monthSchema.safeParse(rawMonthParam);
-  const selectedMonth = parsedMonth.success
-    ? parsedMonth.data
-    : getCurrentMonthInTimeZone(timeZone);
+  const parsedMonth = rawMonthParam
+    ? monthSchema.safeParse(rawMonthParam)
+    : null;
+  const validMonthParam = parsedMonth?.success ? parsedMonth.data : null;
 
-  const selectedMonthLabel = formatMonthDisplay(selectedMonth, 'long');
-  const prevMonth = shiftMonth(selectedMonth, -1);
-  const nextMonth = shiftMonth(selectedMonth, 1);
-
-  const sixMonthKeys = Array.from({ length: 6 }, (_, i) =>
-    shiftMonth(selectedMonth, i - 5)
-  );
-
+  // Parallelize profile and all non-month-dependent queries (plus month-dependent RPCs when ?month= is provided)
   const [
+    profileResult,
     walletsResult,
-    budgetsResult,
+    archivedWalletsResult,
     categoriesResult,
-    cashflowSeriesResult,
-    categorySpendResult,
     recentTxResult,
+    prefetchedBudgetsResult,
+    prefetchedCashflowResult,
+    prefetchedCategorySpendResult,
   ] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('currency_code, timezone')
+      .eq('id', userId)
+      .maybeSingle(),
     supabase.rpc('get_account_balances'),
-    supabase.rpc('get_monthly_budget_summary', { p_month: selectedMonth }),
+    supabase.rpc('get_archived_account_balances'),
     supabase
       .from('categories')
       .select('id, name, type, color, icon')
       .order('name', { ascending: true }),
-    supabase.rpc('get_monthly_cashflow', {
-      p_month: selectedMonth,
-      p_months: 6,
-    }),
-    supabase.rpc('get_monthly_category_spend', { p_month: selectedMonth }),
     supabase
       .from('transactions')
       .select(
@@ -254,14 +197,68 @@ async function DashboardContent({
       .order('created_at', { ascending: false })
       .order('id', { ascending: false })
       .limit(5),
+    validMonthParam
+      ? supabase.rpc('get_monthly_budget_summary', { p_month: validMonthParam })
+      : Promise.resolve(null),
+    validMonthParam
+      ? supabase.rpc('get_monthly_cashflow', {
+          p_month: validMonthParam,
+          p_months: 6,
+        })
+      : Promise.resolve(null),
+    validMonthParam
+      ? supabase.rpc('get_monthly_category_spend', { p_month: validMonthParam })
+      : Promise.resolve(null),
   ]);
 
+  const currencyCode = resolveSafeCurrencyCode(
+    profileResult.data?.currency_code
+  );
+  const timeZone = resolveSafeTimeZone(profileResult.data?.timezone);
+  const selectedMonth = validMonthParam ?? getCurrentMonthInTimeZone(timeZone);
+
+  const [budgetsResult, cashflowSeriesResult, categorySpendResult] =
+    prefetchedBudgetsResult &&
+    prefetchedCashflowResult &&
+    prefetchedCategorySpendResult
+      ? [
+          prefetchedBudgetsResult,
+          prefetchedCashflowResult,
+          prefetchedCategorySpendResult,
+        ]
+      : await Promise.all([
+          supabase.rpc('get_monthly_budget_summary', {
+            p_month: selectedMonth,
+          }),
+          supabase.rpc('get_monthly_cashflow', {
+            p_month: selectedMonth,
+            p_months: 6,
+          }),
+          supabase.rpc('get_monthly_category_spend', {
+            p_month: selectedMonth,
+          }),
+        ]);
+
+  const selectedMonthLabel = formatMonthDisplay(selectedMonth, 'long');
+  const prevMonth = shiftMonth(selectedMonth, -1);
+  const nextMonth = shiftMonth(selectedMonth, 1);
+  const retryHref = `/dashboard?month=${encodeURIComponent(selectedMonth)}`;
+
+  const sixMonthKeys = Array.from({ length: 6 }, (_, i) =>
+    shiftMonth(selectedMonth, i - 5)
+  );
+
   const queryErrors: string[] = [];
-  if (profileError) {
-    queryErrors.push(`Profile preferences: ${profileError.message}`);
+  if (profileResult.error) {
+    queryErrors.push(`Profile preferences: ${profileResult.error.message}`);
   }
   if (walletsResult.error) {
     queryErrors.push(`Wallets: ${walletsResult.error.message}`);
+  }
+  if (archivedWalletsResult.error) {
+    queryErrors.push(
+      `Archived wallets: ${archivedWalletsResult.error.message}`
+    );
   }
   if (budgetsResult.error) {
     queryErrors.push(`Monthly budgets: ${budgetsResult.error.message}`);
@@ -270,7 +267,9 @@ async function DashboardContent({
     queryErrors.push(`Categories: ${categoriesResult.error.message}`);
   }
   if (cashflowSeriesResult.error) {
-    queryErrors.push(`Cashflow analytics: ${cashflowSeriesResult.error.message}`);
+    queryErrors.push(
+      `Cashflow analytics: ${cashflowSeriesResult.error.message}`
+    );
   }
   if (categorySpendResult.error) {
     queryErrors.push(`Category spend: ${categorySpendResult.error.message}`);
@@ -280,6 +279,7 @@ async function DashboardContent({
   }
 
   const wallets: AccountBalanceRow[] = walletsResult.data ?? [];
+  const archivedWallets: AccountBalanceRow[] = archivedWalletsResult.data ?? [];
   const budgets: MonthlyBudgetSummaryRow[] = budgetsResult.data ?? [];
   const categories = (categoriesResult.data ?? []) as Pick<
     CategoryRow,
@@ -288,7 +288,10 @@ async function DashboardContent({
   const recentTransactions = recentTxResult.data ?? [];
 
   const categoryById = new Map(categories.map((cat) => [cat.id, cat]));
-  const walletNameById = new Map(wallets.map((w) => [w.id, w.name]));
+  const walletNameById = new Map<string, string>([
+    ...wallets.map((w): [string, string] => [w.id, w.name]),
+    ...archivedWallets.map((w): [string, string] => [w.id, w.name]),
+  ]);
 
   const transferGroupIds = Array.from(
     new Set(
@@ -298,7 +301,7 @@ async function DashboardContent({
     )
   );
 
-  const transferLegsByGroup = new Map<
+  let transferLegsByGroup = new Map<
     string,
     Array<{ id: string; account_id: string }>
   >();
@@ -310,12 +313,7 @@ async function DashboardContent({
       .eq('user_id', userId)
       .in('transfer_group_id', transferGroupIds);
 
-    for (const leg of transferLegs ?? []) {
-      if (!leg.transfer_group_id) continue;
-      const existing = transferLegsByGroup.get(leg.transfer_group_id) ?? [];
-      existing.push({ id: leg.id, account_id: leg.account_id });
-      transferLegsByGroup.set(leg.transfer_group_id, existing);
-    }
+    transferLegsByGroup = buildTransferLegsByGroup(transferLegs ?? []);
   }
 
   const referencedWalletIds = new Set<string>(
@@ -401,6 +399,14 @@ async function DashboardContent({
     type: c.type,
   }));
 
+  const hasWalletsError = Boolean(walletsResult.error);
+  const hasCashflowError = Boolean(cashflowSeriesResult.error);
+  const hasBudgetsError = Boolean(budgetsResult.error);
+  const hasAnalyticsError = Boolean(
+    categorySpendResult.error || cashflowSeriesResult.error
+  );
+  const hasRecentTxError = Boolean(recentTxResult.error);
+
   return (
     <div className="min-h-screen bg-white text-zinc-950">
       <AppHeader
@@ -411,6 +417,7 @@ async function DashboardContent({
             wallets={modalWallets}
             categories={modalCategories}
             currencyCode={currencyCode}
+            timeZone={timeZone}
           />
         }
       />
@@ -430,7 +437,7 @@ async function DashboardContent({
               </p>
             </div>
             <Link
-              href={`/dashboard?month=${selectedMonth}`}
+              href={retryHref}
               className="shrink-0 rounded-sm border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-900 transition-colors duration-150 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
             >
               Retry
@@ -453,135 +460,118 @@ async function DashboardContent({
               </p>
             </div>
 
-            <div className="flex max-w-full min-w-0 items-center rounded-sm border border-zinc-300 bg-white">
-              <Link
-                href={`/dashboard?month=${prevMonth}`}
-                aria-label={`Previous month (${formatMonthDisplay(prevMonth, 'long')})`}
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-l-sm border-r border-zinc-200 text-zinc-600 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-              >
-                <svg
-                  className="h-4 w-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={1.75}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="m15 18-6-6 6-6" />
-                </svg>
-              </Link>
-
-              <form
-                key={selectedMonth}
-                method="GET"
-                action="/dashboard"
-                className="flex min-w-0 items-center"
-              >
-                <label htmlFor="dashboard-month-input" className="sr-only">
-                  Select month
-                </label>
-                <input
-                  id="dashboard-month-input"
-                  type="month"
-                  name="month"
-                  defaultValue={selectedMonth}
-                  className="h-9 w-[9.5rem] min-w-0 bg-transparent px-2.5 text-base font-medium tabular-nums text-zinc-900 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 sm:w-auto sm:text-sm"
-                />
-                <button
-                  type="submit"
-                  className="h-9 shrink-0 border-l border-zinc-200 px-3 text-sm font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-                >
-                  Go
-                </button>
-              </form>
-
-              <Link
-                href={`/dashboard?month=${nextMonth}`}
-                aria-label={`Next month (${formatMonthDisplay(nextMonth, 'long')})`}
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-r-sm border-l border-zinc-200 text-zinc-600 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-              >
-                <svg
-                  className="h-4 w-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={1.75}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="m9 18 6-6-6-6" />
-                </svg>
-              </Link>
-            </div>
+            <MonthStepper
+              basePath="/dashboard"
+              selectedMonth={selectedMonth}
+              prevMonth={prevMonth}
+              nextMonth={nextMonth}
+            />
           </div>
 
           <dl className="grid grid-cols-1 border-y border-zinc-200 sm:grid-cols-3 lg:grid-cols-[minmax(0,1.45fr)_repeat(3,minmax(0,1fr))]">
             <StatCard
               label="Net worth"
               value={
-                <MoneyDisplay
-                  amountMinor={netWorthMinor}
-                  currencyCode={currencyCode}
-                  tone={netWorthMinor < BigInt(0) ? 'negative' : 'default'}
-                  className="block text-3xl font-semibold leading-[1.15] tracking-tight"
-                />
+                hasWalletsError ? (
+                  <span className="block text-xl font-medium text-zinc-500">
+                    Unavailable
+                  </span>
+                ) : (
+                  <MoneyDisplay
+                    amountMinor={netWorthMinor}
+                    currencyCode={currencyCode}
+                    tone={netWorthMinor < BigInt(0) ? 'negative' : 'default'}
+                    className="block text-3xl font-semibold leading-[1.15] tracking-tight"
+                  />
+                )
               }
-              caption={`Across ${wallets.length} ${
-                wallets.length === 1 ? 'wallet' : 'wallets'
-              }`}
+              caption={
+                hasWalletsError
+                  ? 'Could not load wallets'
+                  : `Across ${wallets.length} ${
+                      wallets.length === 1 ? 'wallet' : 'wallets'
+                    }`
+              }
               className="border-b border-zinc-200 py-5 sm:col-span-3 lg:col-span-1 lg:border-b-0 lg:border-r lg:py-6 lg:pr-6"
             />
 
             <StatCard
               label="Month income"
               value={
-                <MoneyDisplay
-                  amountMinor={monthIncomeMinor}
-                  currencyCode={currencyCode}
-                  signMode="signed"
-                  tone={monthIncomeMinor > 0 ? 'positive' : 'default'}
-                  className="block text-lg font-semibold tracking-tight"
-                />
+                hasCashflowError ? (
+                  <span className="block text-base font-medium text-zinc-500">
+                    Unavailable
+                  </span>
+                ) : (
+                  <MoneyDisplay
+                    amountMinor={monthIncomeMinor}
+                    currencyCode={currencyCode}
+                    signMode="signed"
+                    tone={monthIncomeMinor > 0 ? 'positive' : 'default'}
+                    className="block text-lg font-semibold tracking-tight"
+                  />
+                )
               }
-              caption={`${selectedMonthLabel} inflows`}
+              caption={
+                hasCashflowError
+                  ? 'Could not load cashflow'
+                  : `${selectedMonthLabel} inflows`
+              }
               className="border-b border-zinc-200 py-4 sm:border-b-0 sm:pr-5 lg:px-6 lg:py-6"
             />
 
             <StatCard
               label="Month expenses"
               value={
-                <MoneyDisplay
-                  amountMinor={monthExpenseMinor}
-                  currencyCode={currencyCode}
-                  tone="default"
-                  className="block text-lg font-semibold tracking-tight"
-                />
+                hasCashflowError ? (
+                  <span className="block text-base font-medium text-zinc-500">
+                    Unavailable
+                  </span>
+                ) : (
+                  <MoneyDisplay
+                    amountMinor={monthExpenseMinor}
+                    currencyCode={currencyCode}
+                    tone="default"
+                    className="block text-lg font-semibold tracking-tight"
+                  />
+                )
               }
-              caption="Transfers excluded"
+              caption={
+                hasCashflowError
+                  ? 'Could not load cashflow'
+                  : 'Transfers excluded'
+              }
               className="border-b border-zinc-200 py-4 sm:border-b-0 sm:border-l sm:border-zinc-200 sm:px-5 lg:px-6 lg:py-6"
             />
 
             <StatCard
               label="Net cashflow"
               value={
-                <MoneyDisplay
-                  amountMinor={monthNetMinor}
-                  currencyCode={currencyCode}
-                  signMode="signed"
-                  tone={
-                    monthNetMinor < 0
-                      ? 'negative'
-                      : monthNetMinor > 0
-                        ? 'positive'
-                        : 'default'
-                  }
-                  className="block text-lg font-semibold tracking-tight"
-                />
+                hasCashflowError ? (
+                  <span className="block text-base font-medium text-zinc-500">
+                    Unavailable
+                  </span>
+                ) : (
+                  <MoneyDisplay
+                    amountMinor={monthNetMinor}
+                    currencyCode={currencyCode}
+                    signMode="signed"
+                    tone={
+                      monthNetMinor < 0
+                        ? 'negative'
+                        : monthNetMinor > 0
+                          ? 'positive'
+                          : 'default'
+                    }
+                    className="block text-lg font-semibold tracking-tight"
+                  />
+                )
               }
-              caption="Income minus expenses"
+              caption={
+                hasCashflowError
+                  ? 'Could not load cashflow'
+                  : 'Income minus expenses'
+              }
               className="py-4 sm:border-l sm:border-zinc-200 sm:pl-5 lg:py-6 lg:pl-6"
             />
           </dl>
@@ -590,7 +580,26 @@ async function DashboardContent({
         {/* Primary workspace band: Wallets + Compact Monthly Budgets */}
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
           <div className="lg:col-span-7">
-            <WalletGrid wallets={wallets} currencyCode={currencyCode} />
+            {hasWalletsError ? (
+              <section aria-labelledby="wallets-heading">
+                <h2
+                  id="wallets-heading"
+                  className="mb-3 text-base font-semibold tracking-tight text-zinc-950"
+                >
+                  Wallets
+                </h2>
+                <SectionUnavailable
+                  message="Wallets are temporarily unavailable."
+                  retryHref={retryHref}
+                />
+              </section>
+            ) : (
+              <WalletGrid
+                wallets={wallets}
+                archivedWallets={archivedWallets}
+                currencyCode={currencyCode}
+              />
+            )}
           </div>
 
           <section
@@ -605,32 +614,54 @@ async function DashboardContent({
                 Monthly budgets
               </h2>
               <Link
-                href={`/budgets?month=${selectedMonth}`}
+                href={`/budgets?month=${encodeURIComponent(selectedMonth)}`}
                 className="rounded-xs text-xs font-medium text-emerald-900 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
               >
                 Manage budgets
               </Link>
             </div>
 
-            <BudgetList
-              budgets={budgets}
-              categories={modalCategories}
-              month={selectedMonth}
-              currencyCode={currencyCode}
-              compact
-            />
+            {hasBudgetsError ? (
+              <SectionUnavailable
+                message="Monthly budgets are temporarily unavailable."
+                retryHref={retryHref}
+              />
+            ) : (
+              <BudgetList
+                budgets={budgets}
+                categories={modalCategories}
+                month={selectedMonth}
+                currencyCode={currencyCode}
+                compact
+              />
+            )}
           </section>
         </div>
 
         {/* Cashflow Analytics band */}
-        <CashflowCharts
-          key={selectedMonth}
-          selectedMonth={selectedMonth}
-          selectedMonthLabel={selectedMonthLabel}
-          categoryBreakdown={categoryBreakdown}
-          monthlySeries={monthlySeries}
-          currencyCode={currencyCode}
-        />
+        {hasAnalyticsError ? (
+          <section aria-labelledby="cashflow-heading">
+            <h2
+              id="cashflow-heading"
+              className="mb-3 text-base font-semibold tracking-tight text-zinc-950"
+            >
+              Spending &amp; cashflow
+            </h2>
+            <SectionUnavailable
+              message="Spending and cashflow charts are temporarily unavailable."
+              retryHref={retryHref}
+            />
+          </section>
+        ) : (
+          <CashflowCharts
+            key={selectedMonth}
+            selectedMonth={selectedMonth}
+            selectedMonthLabel={selectedMonthLabel}
+            categoryBreakdown={categoryBreakdown}
+            monthlySeries={monthlySeries}
+            currencyCode={currencyCode}
+          />
+        )}
 
         {/* Recent Ledger Preview */}
         <section aria-labelledby="recent-ledger-heading">
@@ -642,14 +673,19 @@ async function DashboardContent({
               Recent ledger
             </h2>
             <Link
-              href={`/transactions?month=${selectedMonth}`}
+              href={`/transactions?month=${encodeURIComponent(selectedMonth)}`}
               className="rounded-xs text-xs font-medium text-emerald-900 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
             >
               View all transactions
             </Link>
           </div>
 
-          {recentTransactions.length === 0 ? (
+          {hasRecentTxError ? (
+            <SectionUnavailable
+              message="Recent ledger entries are temporarily unavailable."
+              retryHref={retryHref}
+            />
+          ) : recentTransactions.length === 0 ? (
             <EmptyState
               compact
               title="No transactions logged yet"
@@ -659,32 +695,22 @@ async function DashboardContent({
             <div className="border-y border-zinc-200">
               <ul className="divide-y divide-zinc-200">
                 {recentTransactions.map((tx) => {
-                  const isTransfer =
-                    tx.transfer_group_id !== null || tx.type === 'transfer';
+                  const isTransfer = tx.transfer_group_id !== null;
                   const isInflow = tx.type === 'income';
-                  const isIncome = !isTransfer && tx.type === 'income';
+                  const isIncome = !isTransfer && isInflow;
                   const walletName =
                     walletNameById.get(tx.account_id) ?? 'Unknown wallet';
 
-                  let counterpartWalletName: string | null = null;
-                  if (tx.transfer_group_id) {
-                    const legs =
-                      transferLegsByGroup.get(tx.transfer_group_id) ?? [];
-                    const peer = legs.find((leg) => leg.id !== tx.id);
-                    if (peer) {
-                      counterpartWalletName =
-                        walletNameById.get(peer.account_id) ?? null;
-                    }
-                  }
+                  const peer = findTransferCounterpart(tx, transferLegsByGroup);
+                  const counterpartWalletName = peer
+                    ? (walletNameById.get(peer.account_id) ?? null)
+                    : null;
 
                   const primaryTitle = isTransfer
-                    ? counterpartWalletName
-                      ? isInflow
-                        ? `Transfer from ${counterpartWalletName}`
-                        : `Transfer to ${counterpartWalletName}`
-                      : isInflow
-                        ? 'Transfer in'
-                        : 'Transfer out'
+                    ? resolveTransferTitle({
+                        isInflow,
+                        counterpartName: counterpartWalletName,
+                      })
                     : tx.category_id
                       ? (categoryById.get(tx.category_id)?.name ??
                         'Uncategorized')
@@ -705,9 +731,10 @@ async function DashboardContent({
                             <span className="truncate font-medium text-zinc-950">
                               {primaryTitle}
                             </span>
-                            <RecentLedgerTypeBadge
+                            <TransactionTypeBadge
                               isTransfer={isTransfer}
                               type={tx.type}
+                              size="sm"
                             />
                             <span className="truncate text-xs text-zinc-600">
                               {walletName}

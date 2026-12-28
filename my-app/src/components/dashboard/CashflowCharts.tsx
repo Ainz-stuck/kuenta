@@ -276,6 +276,12 @@ export function CashflowCharts({
                       const isActive = activeCategoryKey === seg.key;
                       const isDimmed =
                         activeCategoryKey !== null && !isActive;
+                      const strokeDashLength =
+                        donutSegments.length === 1
+                          ? circumference
+                          : seg.dashLength > 2
+                            ? seg.dashLength - 1
+                            : Math.max(seg.dashLength, 1.5);
                       return (
                         <circle
                           key={seg.key}
@@ -285,7 +291,7 @@ export function CashflowCharts({
                           fill="none"
                           stroke={seg.color}
                           strokeWidth={isActive ? 19 : 16}
-                          strokeDasharray={`${Math.max(seg.dashLength - 1, 0)} ${circumference}`}
+                          strokeDasharray={`${strokeDashLength} ${circumference}`}
                           strokeDashoffset={seg.dashOffset}
                           className={`cursor-pointer transition-[opacity,stroke-width] duration-150 motion-reduce:transition-none ${
                             isDimmed ? 'opacity-30' : 'opacity-100'

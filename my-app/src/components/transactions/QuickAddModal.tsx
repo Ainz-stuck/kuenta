@@ -3,15 +3,29 @@
 import React, { useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { createTransaction, createTransfer } from '@/src/actions/transactions';
-import { WALLET_TYPE_LABELS } from '@/src/components/ui/FinanceChrome';
 import {
+  createTransaction,
+  createTransfer,
+  updateTransaction,
+  updateTransfer,
+} from '@/src/actions/transactions';
+import { WALLET_TYPE_LABELS } from '@/src/components/ui/FinanceChrome';
+import { useToast } from '@/src/components/ui/ToastProvider';
+import {
+  DEFAULT_TIMEZONE,
+  formatDateTimeLocalInTimeZone,
+  resolveSafeTimeZone,
+  zonedDateTimeLocalToUtcIso,
+} from '@/src/lib/dates';
+import {
+  formatMinorDecimal,
   formatMoney,
   getCurrencySymbol,
   parseMoneyToMinor,
 } from '@/src/lib/money';
 import type {
   AccountBalanceRow,
+  AccountType,
   CategoryRow,
 } from '@/src/types/database.types';
 
@@ -19,77 +33,157 @@ export interface QuickAddModalProps {
   wallets: Pick<AccountBalanceRow, 'id' | 'name' | 'type' | 'balance_minor'>[];
   categories: Pick<CategoryRow, 'id' | 'name' | 'type'>[];
   currencyCode?: string;
+  timeZone?: string;
   triggerLabel?: string;
+}
+
+export type EditableTransactionEntry =
+  | {
+      kind: 'transaction';
+      id: string;
+      account_id: string;
+      account_name?: string;
+      account_type?: AccountType | null;
+      category_id: string | null;
+      type: 'expense' | 'income';
+      amount_minor: number;
+      occurred_at: string;
+      note: string | null;
+    }
+  | {
+      kind: 'transfer';
+      transfer_group_id: string;
+      from_account_id: string;
+      to_account_id: string;
+      from_account_name?: string;
+      from_account_type?: AccountType | null;
+      to_account_name?: string;
+      to_account_type?: AccountType | null;
+      amount_minor: number;
+      occurred_at: string;
+      note: string | null;
+    };
+
+export interface TransactionEntryDialogProps {
+  mode: 'create' | 'edit';
+  open: boolean;
+  onClose: () => void;
+  wallets: Pick<AccountBalanceRow, 'id' | 'name' | 'type' | 'balance_minor'>[];
+  categories: Pick<CategoryRow, 'id' | 'name' | 'type'>[];
+  currencyCode?: string;
+  timeZone?: string;
+  initialEntry?: EditableTransactionEntry;
+  returnFocusTo?: React.RefObject<HTMLElement | null>;
 }
 
 type ModalTab = 'expense' | 'income' | 'transfer';
 
-const TABS: { id: ModalTab; label: string }[] = [
+interface SelectableWallet {
+  id: string;
+  name: string;
+  type: AccountType | null;
+  balance_minor: number | null;
+  isArchived: boolean;
+}
+
+const CREATE_TABS: { id: ModalTab; label: string }[] = [
   { id: 'expense', label: 'Expense' },
   { id: 'income', label: 'Income' },
   { id: 'transfer', label: 'Transfer' },
 ];
 
-function getCurrentLocalDateTimeInput(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  const hours = String(now.getHours()).padStart(2, '0');
-  const minutes = String(now.getMinutes()).padStart(2, '0');
-  return `${year}-${month}-${day}T${hours}:${minutes}`;
-}
+const EDIT_TRANSACTION_TABS: { id: 'expense' | 'income'; label: string }[] = [
+  { id: 'expense', label: 'Expense' },
+  { id: 'income', label: 'Income' },
+];
 
-function localDateTimeToIsoWithOffset(localValue: string): string | undefined {
-  const trimmed = localValue.trim();
-  if (!trimmed) {
-    return undefined;
+export function TransactionEntryDialog(
+  props: TransactionEntryDialogProps
+): React.JSX.Element | null {
+  if (!props.open) {
+    return null;
   }
 
-  const parsed = new Date(trimmed);
-  if (Number.isNaN(parsed.getTime())) {
-    return undefined;
-  }
+  const entryKey =
+    props.mode === 'edit' && props.initialEntry
+      ? props.initialEntry.kind === 'transfer'
+        ? `edit-transfer-${props.initialEntry.transfer_group_id}`
+        : `edit-tx-${props.initialEntry.id}`
+      : 'create';
 
-  const offsetMinutes = -parsed.getTimezoneOffset();
-  const sign = offsetMinutes >= 0 ? '+' : '-';
-  const absOffset = Math.abs(offsetMinutes);
-  const offsetHours = String(Math.floor(absOffset / 60)).padStart(2, '0');
-  const offsetMins = String(absOffset % 60).padStart(2, '0');
-
-  const year = parsed.getFullYear();
-  const month = String(parsed.getMonth() + 1).padStart(2, '0');
-  const day = String(parsed.getDate()).padStart(2, '0');
-  const hours = String(parsed.getHours()).padStart(2, '0');
-  const minutes = String(parsed.getMinutes()).padStart(2, '0');
-  const seconds = String(parsed.getSeconds()).padStart(2, '0');
-
-  return `${year}-${month}-${day}T${hours}:${minutes}:${seconds}${sign}${offsetHours}:${offsetMins}`;
+  return <TransactionEntryDialogContent key={entryKey} {...props} />;
 }
 
-export function QuickAddModal({
+function TransactionEntryDialogContent({
+  mode,
+  onClose,
   wallets,
   categories,
   currencyCode = 'PHP',
-  triggerLabel = 'Quick add',
-}: QuickAddModalProps): React.JSX.Element {
+  timeZone = DEFAULT_TIMEZONE,
+  initialEntry,
+  returnFocusTo,
+}: TransactionEntryDialogProps): React.JSX.Element {
   const router = useRouter();
+  const { toast } = useToast();
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const triggerButtonRef = useRef<HTMLButtonElement>(null);
   const shouldRestoreFocusRef = useRef(true);
   const amountInputRef = useRef<HTMLInputElement>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const idPrefix = useId();
 
-  const [isOpen, setIsOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<ModalTab>('expense');
-  const [amountInput, setAmountInput] = useState('');
-  const [accountId, setAccountId] = useState<string>(wallets[0]?.id ?? '');
-  const [fromAccountId, setFromAccountId] = useState<string>(wallets[0]?.id ?? '');
-  const [toAccountId, setToAccountId] = useState<string>(wallets[1]?.id ?? '');
-  const [categoryId, setCategoryId] = useState<string>('');
-  const [occurredAt, setOccurredAt] = useState<string>('');
-  const [note, setNote] = useState('');
+  const safeTimeZone = useMemo(() => resolveSafeTimeZone(timeZone), [timeZone]);
+  const isEditMode = mode === 'edit' && Boolean(initialEntry);
+  const isEditTransfer = isEditMode && initialEntry?.kind === 'transfer';
+
+  const firstWalletId = wallets[0]?.id ?? '';
+  const secondWalletId =
+    wallets.find((w) => w.id !== firstWalletId)?.id ?? '';
+  const firstExpenseCategoryId =
+    categories.find((cat) => cat.type === 'expense')?.id ?? '';
+
+  const [activeTab, setActiveTab] = useState<ModalTab>(() => {
+    if (mode === 'edit' && initialEntry) {
+      return initialEntry.kind === 'transfer' ? 'transfer' : initialEntry.type;
+    }
+    return 'expense';
+  });
+  const [amountInput, setAmountInput] = useState(() =>
+    mode === 'edit' && initialEntry
+      ? formatMinorDecimal(initialEntry.amount_minor)
+      : ''
+  );
+  const [accountId, setAccountId] = useState<string>(() =>
+    mode === 'edit' && initialEntry?.kind === 'transaction'
+      ? initialEntry.account_id
+      : firstWalletId
+  );
+  const [fromAccountId, setFromAccountId] = useState<string>(() =>
+    mode === 'edit' && initialEntry?.kind === 'transfer'
+      ? initialEntry.from_account_id
+      : firstWalletId
+  );
+  const [toAccountId, setToAccountId] = useState<string>(() =>
+    mode === 'edit' && initialEntry?.kind === 'transfer'
+      ? initialEntry.to_account_id
+      : secondWalletId
+  );
+  const [categoryId, setCategoryId] = useState<string>(() => {
+    if (mode === 'edit' && initialEntry) {
+      return initialEntry.kind === 'transaction'
+        ? (initialEntry.category_id ?? '')
+        : '';
+    }
+    return firstExpenseCategoryId;
+  });
+  const [occurredAt, setOccurredAt] = useState<string>(() =>
+    mode === 'edit' && initialEntry
+      ? formatDateTimeLocalInTimeZone(initialEntry.occurred_at, safeTimeZone)
+      : formatDateTimeLocalInTimeZone(new Date(), safeTimeZone)
+  );
+  const [note, setNote] = useState(() =>
+    mode === 'edit' && initialEntry ? (initialEntry.note ?? '') : ''
+  );
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [isPending, startTransition] = useTransition();
@@ -99,6 +193,93 @@ export function QuickAddModal({
     [currencyCode]
   );
 
+  const activeSelectableWallets = useMemo<SelectableWallet[]>(
+    () =>
+      wallets.map((w) => ({
+        id: w.id,
+        name: w.name,
+        type: w.type,
+        balance_minor: w.balance_minor,
+        isArchived: false,
+      })),
+    [wallets]
+  );
+
+  // Inject only the edited entry's own archived wallet(s) into their respective select(s)
+  const { transactionWallets, fromWallets, toWallets } = useMemo(() => {
+    const activeIds = new Set(activeSelectableWallets.map((w) => w.id));
+
+    if (!isEditMode || !initialEntry) {
+      return {
+        transactionWallets: activeSelectableWallets,
+        fromWallets: activeSelectableWallets,
+        toWallets: activeSelectableWallets,
+      };
+    }
+
+    if (initialEntry.kind === 'transaction') {
+      const txWallets = activeIds.has(initialEntry.account_id)
+        ? activeSelectableWallets
+        : [
+            {
+              id: initialEntry.account_id,
+              name: initialEntry.account_name?.trim() || 'Archived wallet',
+              type: initialEntry.account_type ?? null,
+              balance_minor: null,
+              isArchived: true,
+            },
+            ...activeSelectableWallets,
+          ];
+      return {
+        transactionWallets: txWallets,
+        fromWallets: activeSelectableWallets,
+        toWallets: activeSelectableWallets,
+      };
+    }
+
+    const resolvedFromWallets = activeIds.has(initialEntry.from_account_id)
+      ? activeSelectableWallets
+      : [
+          {
+            id: initialEntry.from_account_id,
+            name: initialEntry.from_account_name?.trim() || 'Archived wallet',
+            type: initialEntry.from_account_type ?? null,
+            balance_minor: null,
+            isArchived: true,
+          },
+          ...activeSelectableWallets,
+        ];
+
+    const resolvedToWallets = activeIds.has(initialEntry.to_account_id)
+      ? activeSelectableWallets
+      : [
+          {
+            id: initialEntry.to_account_id,
+            name: initialEntry.to_account_name?.trim() || 'Archived wallet',
+            type: initialEntry.to_account_type ?? null,
+            balance_minor: null,
+            isArchived: true,
+          },
+          ...activeSelectableWallets,
+        ];
+
+    return {
+      transactionWallets: activeSelectableWallets,
+      fromWallets: resolvedFromWallets,
+      toWallets: resolvedToWallets,
+    };
+  }, [activeSelectableWallets, initialEntry, isEditMode]);
+
+  const visibleTabs = useMemo(() => {
+    if (!isEditMode) {
+      return CREATE_TABS;
+    }
+    if (isEditTransfer) {
+      return [];
+    }
+    return EDIT_TRANSACTION_TABS;
+  }, [isEditMode, isEditTransfer]);
+
   const filteredCategories = useMemo(() => {
     if (activeTab === 'transfer') {
       return [];
@@ -107,43 +288,31 @@ export function QuickAddModal({
   }, [activeTab, categories]);
 
   const missingWalletsForMode =
-    activeTab === 'transfer' ? wallets.length < 2 : wallets.length < 1;
+    activeTab === 'transfer'
+      ? fromWallets.length < 1 ||
+        toWallets.length < 1 ||
+        new Set([
+          ...fromWallets.map((w) => w.id),
+          ...toWallets.map((w) => w.id),
+        ]).size < 2
+      : transactionWallets.length < 1;
 
+  // Synchronize native <dialog> DOM open state and initial focus on mount
   useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
     const dialog = dialogRef.current;
     if (dialog && !dialog.open) {
       dialog.showModal();
     }
-    amountInputRef.current?.focus();
-  }, [isOpen]);
-
-  function resetFormForTab(nextTab: ModalTab) {
-    const firstWalletId = wallets[0]?.id ?? '';
-    const resolvedFromId = wallets.some((w) => w.id === fromAccountId)
-      ? fromAccountId
-      : firstWalletId;
-    const resolvedToId =
-      wallets.some((w) => w.id === toAccountId) && toAccountId !== resolvedFromId
-        ? toAccountId
-        : (wallets.find((w) => w.id !== resolvedFromId)?.id ?? '');
-    const matchingCategories =
-      nextTab === 'transfer'
-        ? []
-        : categories.filter((cat) => cat.type === nextTab);
-
-    setActiveTab(nextTab);
-    setAccountId((prev) =>
-      wallets.some((w) => w.id === prev) ? prev : firstWalletId
-    );
-    setFromAccountId(resolvedFromId);
-    setToAccountId(resolvedToId);
-    setCategoryId(matchingCategories[0]?.id ?? '');
-    setFormError(null);
-    setFieldErrors({});
-  }
+    const frameId = requestAnimationFrame(() => {
+      amountInputRef.current?.focus();
+    });
+    return () => {
+      cancelAnimationFrame(frameId);
+      if (dialog?.open) {
+        dialog.close();
+      }
+    };
+  }, []);
 
   function clearFieldError(...fields: string[]) {
     setFormError(null);
@@ -160,15 +329,6 @@ export function QuickAddModal({
     });
   }
 
-  function openModal() {
-    shouldRestoreFocusRef.current = true;
-    resetFormForTab('expense');
-    setAmountInput('');
-    setNote('');
-    setOccurredAt(getCurrentLocalDateTimeInput());
-    setIsOpen(true);
-  }
-
   function closeModal(restoreFocus = true) {
     if (isPending) {
       return;
@@ -179,12 +339,12 @@ export function QuickAddModal({
       dialog.close();
       return;
     }
-    setIsOpen(false);
     setFormError(null);
     setFieldErrors({});
-    if (restoreFocus) {
+    onClose();
+    if (restoreFocus && returnFocusTo?.current) {
       requestAnimationFrame(() => {
-        triggerButtonRef.current?.focus();
+        returnFocusTo.current?.focus();
       });
     }
   }
@@ -193,22 +353,59 @@ export function QuickAddModal({
     if (isPending || nextTab === activeTab) {
       return;
     }
-    resetFormForTab(nextTab);
+    if (isEditMode && nextTab === 'transfer') {
+      return;
+    }
+
+    const defaultTxWalletId = transactionWallets[0]?.id ?? '';
+    const defaultFromId = fromWallets[0]?.id ?? '';
+    const resolvedFromId = fromWallets.some((w) => w.id === fromAccountId)
+      ? fromAccountId
+      : defaultFromId;
+    const resolvedToId =
+      toWallets.some((w) => w.id === toAccountId) &&
+      toAccountId !== resolvedFromId
+        ? toAccountId
+        : (toWallets.find((w) => !w.isArchived && w.id !== resolvedFromId)
+            ?.id ??
+          toWallets.find((w) => w.id !== resolvedFromId)?.id ??
+          '');
+    const matchingCategories =
+      nextTab === 'transfer'
+        ? []
+        : categories.filter((cat) => cat.type === nextTab);
+
+    setActiveTab(nextTab);
+    setAccountId((prev) =>
+      transactionWallets.some((w) => w.id === prev) ? prev : defaultTxWalletId
+    );
+    setFromAccountId(resolvedFromId);
+    setToAccountId(resolvedToId);
+    setCategoryId(
+      isEditMode
+        ? (matchingCategories.some((c) => c.id === categoryId) ? categoryId : '')
+        : (matchingCategories[0]?.id ?? '')
+    );
+    setFormError(null);
+    setFieldErrors({});
   }
 
   function handleTabKeyDown(
     event: React.KeyboardEvent<HTMLButtonElement>,
     index: number
   ) {
+    const count = visibleTabs.length;
+    if (count === 0) return;
+
     let nextIndex: number | null = null;
     if (event.key === 'ArrowRight') {
-      nextIndex = (index + 1) % TABS.length;
+      nextIndex = (index + 1) % count;
     } else if (event.key === 'ArrowLeft') {
-      nextIndex = (index - 1 + TABS.length) % TABS.length;
+      nextIndex = (index - 1 + count) % count;
     } else if (event.key === 'Home') {
       nextIndex = 0;
     } else if (event.key === 'End') {
-      nextIndex = TABS.length - 1;
+      nextIndex = count - 1;
     }
 
     if (nextIndex === null) {
@@ -216,7 +413,7 @@ export function QuickAddModal({
     }
 
     event.preventDefault();
-    handleTabChange(TABS[nextIndex].id);
+    handleTabChange(visibleTabs[nextIndex].id);
     tabRefs.current[nextIndex]?.focus();
   }
 
@@ -224,7 +421,9 @@ export function QuickAddModal({
     setFromAccountId(nextFromId);
     clearFieldError('from_account_id', 'to_account_id');
     if (nextFromId === toAccountId) {
-      const alternative = wallets.find((w) => w.id !== nextFromId);
+      const alternative =
+        toWallets.find((w) => !w.isArchived && w.id !== nextFromId) ??
+        toWallets.find((w) => w.id !== nextFromId);
       if (alternative) {
         setToAccountId(alternative.id);
       }
@@ -235,7 +434,9 @@ export function QuickAddModal({
     setToAccountId(nextToId);
     clearFieldError('to_account_id', 'from_account_id');
     if (nextToId === fromAccountId) {
-      const alternative = wallets.find((w) => w.id !== nextToId);
+      const alternative =
+        fromWallets.find((w) => !w.isArchived && w.id !== nextToId) ??
+        fromWallets.find((w) => w.id !== nextToId);
       if (alternative) {
         setFromAccountId(alternative.id);
       }
@@ -268,7 +469,19 @@ export function QuickAddModal({
       return;
     }
 
-    const isoOccurredAt = localDateTimeToIsoWithOffset(occurredAt);
+    const trimmedOccurredAt = occurredAt.trim();
+    const utcOccurredAt = trimmedOccurredAt
+      ? zonedDateTimeLocalToUtcIso(trimmedOccurredAt, safeTimeZone)
+      : null;
+
+    if (!utcOccurredAt) {
+      setFieldErrors({
+        occurred_at: ['Enter a valid date and time.'],
+      });
+      setFormError('Fix the highlighted fields before saving.');
+      return;
+    }
+
     const trimmedNote = note.trim();
 
     if (activeTab === 'transfer') {
@@ -286,13 +499,23 @@ export function QuickAddModal({
 
       startTransition(async () => {
         try {
-          const result = await createTransfer({
-            from_account_id: fromAccountId,
-            to_account_id: toAccountId,
-            amount_minor: amountMinor,
-            ...(isoOccurredAt ? { occurred_at: isoOccurredAt } : {}),
-            ...(trimmedNote ? { note: trimmedNote } : {}),
-          });
+          const result =
+            isEditMode && initialEntry?.kind === 'transfer'
+              ? await updateTransfer({
+                  transfer_group_id: initialEntry.transfer_group_id,
+                  from_account_id: fromAccountId,
+                  to_account_id: toAccountId,
+                  amount_minor: amountMinor,
+                  occurred_at: utcOccurredAt,
+                  note: trimmedNote || null,
+                })
+              : await createTransfer({
+                  from_account_id: fromAccountId,
+                  to_account_id: toAccountId,
+                  amount_minor: amountMinor,
+                  occurred_at: utcOccurredAt,
+                  ...(trimmedNote ? { note: trimmedNote } : {}),
+                });
 
           if (!result.success) {
             setFormError(result.error);
@@ -302,17 +525,26 @@ export function QuickAddModal({
             return;
           }
 
+          toast({
+            message:
+              isEditMode && initialEntry?.kind === 'transfer'
+                ? 'Transfer updated'
+                : 'Transfer recorded',
+            tone: 'success',
+          });
+
           const dialog = dialogRef.current;
           if (dialog?.open) {
             dialog.close();
+          } else {
+            onClose();
           }
-          setIsOpen(false);
-          setAmountInput('');
-          setNote('');
           router.refresh();
         } catch {
           setFormError(
-            'Could not record transfer. Check your connection and try again.'
+            isEditMode
+              ? 'Could not update transfer. Check your connection and try again.'
+              : 'Could not record transfer. Check your connection and try again.'
           );
         }
       });
@@ -327,14 +559,25 @@ export function QuickAddModal({
 
     startTransition(async () => {
       try {
-        const result = await createTransaction({
-          account_id: accountId,
-          category_id: categoryId ? categoryId : null,
-          type: activeTab,
-          amount_minor: amountMinor,
-          ...(isoOccurredAt ? { occurred_at: isoOccurredAt } : {}),
-          ...(trimmedNote ? { note: trimmedNote } : {}),
-        });
+        const result =
+          isEditMode && initialEntry?.kind === 'transaction'
+            ? await updateTransaction({
+                id: initialEntry.id,
+                account_id: accountId,
+                category_id: categoryId ? categoryId : null,
+                type: activeTab,
+                amount_minor: amountMinor,
+                occurred_at: utcOccurredAt,
+                note: trimmedNote || null,
+              })
+            : await createTransaction({
+                account_id: accountId,
+                category_id: categoryId ? categoryId : null,
+                type: activeTab,
+                amount_minor: amountMinor,
+                occurred_at: utcOccurredAt,
+                ...(trimmedNote ? { note: trimmedNote } : {}),
+              });
 
         if (!result.success) {
           setFormError(result.error);
@@ -344,17 +587,28 @@ export function QuickAddModal({
           return;
         }
 
+        toast({
+          message:
+            isEditMode && initialEntry?.kind === 'transaction'
+              ? 'Transaction updated'
+              : activeTab === 'income'
+                ? 'Income saved'
+                : 'Expense saved',
+          tone: 'success',
+        });
+
         const dialog = dialogRef.current;
         if (dialog?.open) {
           dialog.close();
+        } else {
+          onClose();
         }
-        setIsOpen(false);
-        setAmountInput('');
-        setNote('');
         router.refresh();
       } catch {
         setFormError(
-          'Could not save transaction. Check your connection and try again.'
+          isEditMode
+            ? 'Could not update transaction. Check your connection and try again.'
+            : 'Could not save transaction. Check your connection and try again.'
         );
       }
     });
@@ -369,6 +623,12 @@ export function QuickAddModal({
   const categorySelectId = `${idPrefix}-category`;
   const occurredAtId = `${idPrefix}-occurred-at`;
   const noteId = `${idPrefix}-note`;
+
+  const dialogTitle = isEditTransfer
+    ? 'Edit transfer'
+    : isEditMode
+      ? 'Edit transaction'
+      : 'Quick entry';
 
   const modeCue =
     activeTab === 'transfer'
@@ -387,101 +647,107 @@ export function QuickAddModal({
 
   const submitLabel = isPending
     ? 'Saving...'
-    : activeTab === 'transfer'
-      ? 'Record transfer'
-      : activeTab === 'income'
-        ? 'Save income'
-        : 'Save expense';
+    : isEditTransfer
+      ? 'Update transfer'
+      : isEditMode
+        ? 'Update transaction'
+        : activeTab === 'transfer'
+          ? 'Record transfer'
+          : activeTab === 'income'
+            ? 'Save income'
+            : 'Save expense';
+
+  function formatWalletOptionLabel(
+    wallet: SelectableWallet,
+    includeType: boolean
+  ): string {
+    if (wallet.isArchived) {
+      return `${wallet.name} (Archived)`;
+    }
+    const formattedBalance =
+      wallet.balance_minor !== null
+        ? formatMoney(wallet.balance_minor, currencyCode)
+        : '';
+    if (includeType && wallet.type) {
+      return `${wallet.name} (${WALLET_TYPE_LABELS[wallet.type]}) — ${formattedBalance}`;
+    }
+    return formattedBalance
+      ? `${wallet.name} (${formattedBalance})`
+      : wallet.name;
+  }
 
   return (
-    <>
-      <button
-        ref={triggerButtonRef}
-        type="button"
-        onClick={openModal}
-        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-sm bg-emerald-900 px-3.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 active:bg-emerald-950"
-      >
-        <svg
-          className="h-4 w-4 shrink-0"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.75}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && isPending) {
+          event.preventDefault();
+        }
+      }}
+      onCancel={(event) => {
+        if (isPending) {
+          event.preventDefault();
+        }
+      }}
+      onClose={() => {
+        setFormError(null);
+        setFieldErrors({});
+        onClose();
+        if (shouldRestoreFocusRef.current && returnFocusTo?.current) {
+          requestAnimationFrame(() => {
+            returnFocusTo.current?.focus();
+          });
+        }
+        shouldRestoreFocusRef.current = true;
+      }}
+      onClick={(event) => {
+        if (event.target === dialogRef.current && !isPending) {
+          closeModal();
+        }
+      }}
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-md border border-zinc-200 bg-white p-0 text-zinc-950 shadow-xl backdrop:bg-zinc-950/40"
+    >
+      <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
+        <h2
+          id={titleId}
+          className="text-base font-semibold tracking-tight text-zinc-950"
         >
-          <path d="M12 5v14" />
-          <path d="M5 12h14" />
-        </svg>
-        <span>{triggerLabel}</span>
-      </button>
-
-      <dialog
-        ref={dialogRef}
-        aria-labelledby={titleId}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && isPending) {
-            event.preventDefault();
-          }
-        }}
-        onCancel={(event) => {
-          if (isPending) {
-            event.preventDefault();
-          }
-        }}
-        onClose={() => {
-          setIsOpen(false);
-          setFormError(null);
-          setFieldErrors({});
-          if (shouldRestoreFocusRef.current) {
-            requestAnimationFrame(() => {
-              triggerButtonRef.current?.focus();
-            });
-          }
-          shouldRestoreFocusRef.current = true;
-        }}
-        onClick={(event) => {
-          if (event.target === dialogRef.current && !isPending) {
-            closeModal();
-          }
-        }}
-        className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-md border border-zinc-200 bg-white p-0 text-zinc-950 shadow-xl backdrop:bg-zinc-950/40"
-      >
-        <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
-          <h2 id={titleId} className="text-base font-semibold tracking-tight text-zinc-950">
-            Quick entry
-          </h2>
-          <button
-            type="button"
-            onClick={() => closeModal()}
-            disabled={isPending}
-            aria-label="Close dialog"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-sm text-zinc-600 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
+          {dialogTitle}
+        </h2>
+        <button
+          type="button"
+          onClick={() => closeModal()}
+          disabled={isPending}
+          aria-label="Close dialog"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-sm text-zinc-600 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
+        >
+          <svg
+            className="h-4 w-4"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.75}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
           >
-            <svg
-              className="h-4 w-4"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.75}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M18 6 6 18" />
-              <path d="m6 6 12 12" />
-            </svg>
-          </button>
-        </div>
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
+        </button>
+      </div>
 
+      {visibleTabs.length > 0 ? (
         <div className="px-5 pt-4">
           <div
             role="tablist"
             aria-label="Entry type"
-            className="grid grid-cols-3 rounded-sm border border-zinc-200 bg-zinc-50 p-0.5"
+            className={`grid rounded-sm border border-zinc-200 bg-zinc-50 p-0.5 ${
+              visibleTabs.length === 2 ? 'grid-cols-2' : 'grid-cols-3'
+            }`}
           >
-            {TABS.map((tab, index) => {
+            {visibleTabs.map((tab, index) => {
               const selected = activeTab === tab.id;
               return (
                 <button
@@ -510,12 +776,15 @@ export function QuickAddModal({
             })}
           </div>
         </div>
+      ) : null}
 
-        <div
-          id={tabPanelId}
-          role="tabpanel"
-          aria-labelledby={`${idPrefix}-tab-${activeTab}`}
-        >
+      <div
+        id={tabPanelId}
+        role={visibleTabs.length > 0 ? 'tabpanel' : undefined}
+        aria-labelledby={
+          visibleTabs.length > 0 ? `${idPrefix}-tab-${activeTab}` : undefined
+        }
+      >
         {missingWalletsForMode ? (
           <div className="space-y-4 px-5 py-5">
             <div
@@ -655,10 +924,9 @@ export function QuickAddModal({
                       fromWalletError ? 'border-red-600' : 'border-zinc-300'
                     }`}
                   >
-                    {wallets.map((wallet) => (
+                    {fromWallets.map((wallet) => (
                       <option key={wallet.id} value={wallet.id}>
-                        {wallet.name} ({WALLET_TYPE_LABELS[wallet.type]}) —{' '}
-                        {formatMoney(wallet.balance_minor, currencyCode)}
+                        {formatWalletOptionLabel(wallet, true)}
                       </option>
                     ))}
                   </select>
@@ -688,10 +956,9 @@ export function QuickAddModal({
                       toWalletError ? 'border-red-600' : 'border-zinc-300'
                     }`}
                   >
-                    {wallets.map((wallet) => (
+                    {toWallets.map((wallet) => (
                       <option key={wallet.id} value={wallet.id}>
-                        {wallet.name} ({WALLET_TYPE_LABELS[wallet.type]}) —{' '}
-                        {formatMoney(wallet.balance_minor, currencyCode)}
+                        {formatWalletOptionLabel(wallet, true)}
                       </option>
                     ))}
                   </select>
@@ -731,9 +998,9 @@ export function QuickAddModal({
                       accountError ? 'border-red-600' : 'border-zinc-300'
                     }`}
                   >
-                    {wallets.map((wallet) => (
+                    {transactionWallets.map((wallet) => (
                       <option key={wallet.id} value={wallet.id}>
-                        {wallet.name} ({formatMoney(wallet.balance_minor, currencyCode)})
+                        {formatWalletOptionLabel(wallet, false)}
                       </option>
                     ))}
                   </select>
@@ -783,16 +1050,25 @@ export function QuickAddModal({
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="min-w-0">
-                <label
-                  htmlFor={occurredAtId}
-                  className="mb-1.5 block text-xs font-medium text-zinc-700"
-                >
-                  Date &amp; time
-                </label>
+                <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                  <label
+                    htmlFor={occurredAtId}
+                    className="shrink-0 text-xs font-medium text-zinc-700"
+                  >
+                    Date &amp; time
+                  </label>
+                  <span
+                    title={safeTimeZone}
+                    className="truncate text-[11px] text-zinc-600"
+                  >
+                    {safeTimeZone}
+                  </span>
+                </div>
                 <input
                   id={occurredAtId}
                   name="occurred_at"
                   type="datetime-local"
+                  required
                   disabled={isPending}
                   value={occurredAt}
                   onChange={(event) => {
@@ -862,8 +1138,55 @@ export function QuickAddModal({
             </div>
           </form>
         )}
-        </div>
-      </dialog>
+      </div>
+    </dialog>
+  );
+}
+
+export function QuickAddModal({
+  wallets,
+  categories,
+  currencyCode = 'PHP',
+  timeZone = DEFAULT_TIMEZONE,
+  triggerLabel = 'Quick add',
+}: QuickAddModalProps): React.JSX.Element {
+  const triggerButtonRef = useRef<HTMLButtonElement>(null);
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <>
+      <button
+        ref={triggerButtonRef}
+        type="button"
+        onClick={() => setIsOpen(true)}
+        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-sm bg-emerald-900 px-3.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 active:bg-emerald-950"
+      >
+        <svg
+          className="h-4 w-4 shrink-0"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.75}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 5v14" />
+          <path d="M5 12h14" />
+        </svg>
+        <span>{triggerLabel}</span>
+      </button>
+
+      <TransactionEntryDialog
+        mode="create"
+        open={isOpen}
+        onClose={() => setIsOpen(false)}
+        wallets={wallets}
+        categories={categories}
+        currencyCode={currencyCode}
+        timeZone={timeZone}
+        returnFocusTo={triggerButtonRef}
+      />
     </>
   );
 }

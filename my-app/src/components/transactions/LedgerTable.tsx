@@ -14,13 +14,22 @@ import {
   deleteTransfer,
 } from '@/src/actions/transactions';
 import {
+  TransactionEntryDialog,
+  type EditableTransactionEntry,
+} from '@/src/components/transactions/QuickAddModal';
+import {
   EmptyState,
   MoneyDisplay,
+  TransactionTypeBadge,
   WALLET_TYPE_LABELS,
 } from '@/src/components/ui/FinanceChrome';
+import { useToast } from '@/src/components/ui/ToastProvider';
 import { formatMoney } from '@/src/lib/money';
+import { resolveTransferTitle } from '@/src/lib/transfer-helpers';
 import type {
+  AccountBalanceRow,
   AccountType,
+  CategoryRow,
   TransactionType,
 } from '@/src/types/database.types';
 
@@ -36,11 +45,20 @@ export interface LedgerTransactionItem {
   occurred_at: string;
   transfer_group_id: string | null;
   counterpart_account_name: string | null;
+  transfer_from_account_id?: string | null;
+  transfer_to_account_id?: string | null;
+  transfer_from_account_name?: string | null;
+  transfer_to_account_name?: string | null;
   note: string | null;
 }
 
 export interface LedgerTableProps {
   transactions: LedgerTransactionItem[];
+  activeWallets: Pick<
+    AccountBalanceRow,
+    'id' | 'name' | 'type' | 'balance_minor'
+  >[];
+  categories: Pick<CategoryRow, 'id' | 'name' | 'type'>[];
   currencyCode?: string;
   timeZone?: string;
   hasActiveFilters?: boolean;
@@ -73,86 +91,60 @@ function formatDateParts(
   }
 }
 
-function TypeBadge({
-  isTransfer,
-  type,
-}: {
-  isTransfer: boolean;
-  type: TransactionType;
-}) {
-  if (isTransfer) {
-    return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-xs border border-zinc-300 bg-zinc-100 px-1.5 py-0.5 text-xs font-medium text-zinc-800">
-        <svg
-          className="h-3.5 w-3.5 shrink-0 text-zinc-700"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.75}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M8 7h12m0 0-3.5-3.5M20 7l-3.5 3.5" />
-          <path d="M16 17H4m0 0 3.5 3.5M4 17l3.5-3.5" />
-        </svg>
-        <span>Transfer</span>
-      </span>
-    );
+function buildEditableEntry(
+  tx: LedgerTransactionItem
+): EditableTransactionEntry | null {
+  if (tx.transfer_group_id) {
+    if (!tx.transfer_from_account_id || !tx.transfer_to_account_id) {
+      return null;
+    }
+    return {
+      kind: 'transfer',
+      transfer_group_id: tx.transfer_group_id,
+      from_account_id: tx.transfer_from_account_id,
+      to_account_id: tx.transfer_to_account_id,
+      from_account_name: tx.transfer_from_account_name ?? undefined,
+      to_account_name: tx.transfer_to_account_name ?? undefined,
+      amount_minor: tx.amount_minor,
+      occurred_at: tx.occurred_at,
+      note: tx.note,
+    };
   }
 
-  if (type === 'income') {
-    return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-xs border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-900">
-        <svg
-          className="h-3.5 w-3.5 shrink-0 text-emerald-800"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.75}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M7 17 17 7" />
-          <path d="M8 7h9v9" />
-        </svg>
-        <span>Income</span>
-      </span>
-    );
+  if (tx.type !== 'expense' && tx.type !== 'income') {
+    return null;
   }
 
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-xs border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-xs font-medium text-zinc-800">
-      <svg
-        className="h-3.5 w-3.5 shrink-0 text-zinc-600"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.75}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M17 7 7 17" />
-        <path d="M16 17H7V8" />
-      </svg>
-      <span>Expense</span>
-    </span>
-  );
+  return {
+    kind: 'transaction',
+    id: tx.id,
+    account_id: tx.account_id,
+    account_name: tx.account_name,
+    account_type: tx.account_type,
+    category_id: tx.category_id,
+    type: tx.type,
+    amount_minor: tx.amount_minor,
+    occurred_at: tx.occurred_at,
+    note: tx.note,
+  };
 }
 
 export function LedgerTable({
   transactions,
+  activeWallets,
+  categories,
   currencyCode = 'PHP',
   timeZone = 'Asia/Manila',
   hasActiveFilters = false,
   clearFiltersHref = '/transactions',
 }: LedgerTableProps) {
   const router = useRouter();
+  const { toast } = useToast();
   const [confirmTxId, setConfirmTxId] = useState<string | null>(null);
   const [confirmGroupId, setConfirmGroupId] = useState<string | null>(null);
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
+  const [editingEntry, setEditingEntry] =
+    useState<EditableTransactionEntry | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -165,6 +157,17 @@ export function LedgerTable({
   function clearConfirm() {
     setConfirmTxId(null);
     setConfirmGroupId(null);
+  }
+
+  function startEdit(tx: LedgerTransactionItem) {
+    const entry = buildEditableEntry(tx);
+    if (!entry) {
+      setErrorMessage('Could not open editor for this entry.');
+      return;
+    }
+    setErrorMessage(null);
+    clearConfirm();
+    setEditingEntry(entry);
   }
 
   function handleConfirmKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -207,7 +210,9 @@ export function LedgerTable({
   }, [timeZone]);
 
   function getRowActionKey(tx: LedgerTransactionItem): string {
-    return tx.transfer_group_id ? `transfer:${tx.transfer_group_id}` : `tx:${tx.id}`;
+    return tx.transfer_group_id
+      ? `transfer:${tx.transfer_group_id}`
+      : `tx:${tx.id}`;
   }
 
   function handleConfirmDelete(tx: LedgerTransactionItem) {
@@ -232,6 +237,12 @@ export function LedgerTable({
 
         clearConfirm();
         setDeletingKey(null);
+        toast({
+          message: tx.transfer_group_id
+            ? 'Transfer deleted'
+            : 'Transaction deleted',
+          tone: 'success',
+        });
         router.refresh();
       } catch {
         setErrorMessage(
@@ -241,6 +252,57 @@ export function LedgerTable({
       }
     });
   }
+
+  const rows = useMemo(
+    () =>
+      transactions.map((tx) => {
+        const isTransfer = tx.transfer_group_id !== null;
+        const isInflow = tx.type === 'income';
+        const isIncome = !isTransfer && isInflow;
+        const actionKey = getRowActionKey(tx);
+        const isConfirming = confirmTxId === tx.id;
+        const isLinkedLeg =
+          !isConfirming &&
+          confirmGroupId !== null &&
+          tx.transfer_group_id === confirmGroupId;
+        const isHighlighted = isConfirming || isLinkedLeg;
+        const isDeleting = isPending && deletingKey === actionKey;
+        const { date, time } = formatDateParts(tx.occurred_at, dateFormatters);
+        const formattedAmount = formatMoney(tx.amount_minor, currencyCode);
+        const primaryTitle = isTransfer
+          ? resolveTransferTitle({
+              isInflow,
+              counterpartName: tx.counterpart_account_name,
+            })
+          : tx.category_name || 'Uncategorized';
+        const canEdit = buildEditableEntry(tx) !== null;
+
+        return {
+          tx,
+          isTransfer,
+          isInflow,
+          isIncome,
+          isConfirming,
+          isLinkedLeg,
+          isHighlighted,
+          isDeleting,
+          date,
+          time,
+          formattedAmount,
+          primaryTitle,
+          canEdit,
+        };
+      }),
+    [
+      transactions,
+      confirmTxId,
+      confirmGroupId,
+      isPending,
+      deletingKey,
+      dateFormatters,
+      currencyCode,
+    ]
+  );
 
   if (transactions.length === 0) {
     return (
@@ -330,46 +392,35 @@ export function LedgerTable({
               </th>
               <th
                 scope="col"
-                className="w-44 whitespace-nowrap px-4 py-2.5 text-right"
+                className="w-48 whitespace-nowrap px-4 py-2.5 text-right"
               >
                 <span className="sr-only">Actions</span>
               </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-200">
-            {transactions.map((tx) => {
-              const isTransfer =
-                tx.transfer_group_id !== null || tx.type === 'transfer';
-              const isIncome = !isTransfer && tx.type === 'income';
-              const isInflow = tx.type === 'income';
-              const actionKey = getRowActionKey(tx);
-              const isConfirming = confirmTxId === tx.id;
-              const isLinkedLeg =
-                !isConfirming &&
-                confirmGroupId !== null &&
-                tx.transfer_group_id === confirmGroupId;
-              const isHighlighted = isConfirming || isLinkedLeg;
-              const isDeleting = isPending && deletingKey === actionKey;
-              const { date, time } = formatDateParts(tx.occurred_at, dateFormatters);
-              const formattedAmount = formatMoney(tx.amount_minor, currencyCode);
-
-              const primaryTitle = isTransfer
-                ? tx.counterpart_account_name
-                  ? isInflow
-                    ? `Transfer from ${tx.counterpart_account_name}`
-                    : `Transfer to ${tx.counterpart_account_name}`
-                  : isInflow
-                    ? 'Transfer in'
-                    : 'Transfer out'
-                : tx.category_name || 'Uncategorized';
+            {rows.map((row) => {
+              const {
+                tx,
+                isTransfer,
+                isInflow,
+                isIncome,
+                isConfirming,
+                isLinkedLeg,
+                isHighlighted,
+                isDeleting,
+                date,
+                time,
+                formattedAmount,
+                primaryTitle,
+                canEdit,
+              } = row;
 
               return (
                 <tr
                   key={tx.id}
                   className={`transition-colors duration-150 ${
-                    isHighlighted
-                      ? 'bg-red-50/50'
-                      : 'hover:bg-zinc-50/80'
+                    isHighlighted ? 'bg-red-50/50' : 'hover:bg-zinc-50/80'
                   }`}
                 >
                   <td className="whitespace-nowrap px-4 py-3 align-top">
@@ -411,7 +462,10 @@ export function LedgerTable({
                   </td>
 
                   <td className="whitespace-nowrap px-4 py-3 align-top">
-                    <TypeBadge isTransfer={isTransfer} type={tx.type} />
+                    <TransactionTypeBadge
+                      isTransfer={isTransfer}
+                      type={tx.type}
+                    />
                   </td>
 
                   <td className="whitespace-nowrap px-4 py-3 text-right align-top">
@@ -419,7 +473,9 @@ export function LedgerTable({
                       amountMinor={tx.amount_minor}
                       currencyCode={currencyCode}
                       signMode={isInflow ? 'inflow' : 'outflow'}
-                      tone={isTransfer ? 'muted' : isIncome ? 'positive' : 'default'}
+                      tone={
+                        isTransfer ? 'muted' : isIncome ? 'positive' : 'default'
+                      }
                       className="font-semibold"
                     />
                   </td>
@@ -459,35 +515,52 @@ export function LedgerTable({
                         Linked leg
                       </span>
                     ) : (
-                      <button
-                        type="button"
-                        disabled={isPending}
-                        onClick={() => startConfirm(tx)}
-                        aria-label={
-                          tx.transfer_group_id
-                            ? `Delete paired transfer of ${formattedAmount}`
-                            : `Delete ${primaryTitle} of ${formattedAmount}`
-                        }
-                        className="inline-flex items-center gap-1 rounded-sm px-2 py-1 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-                      >
-                        <svg
-                          className="h-3.5 w-3.5"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth={1.75}
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
+                      <div className="inline-flex items-center justify-end gap-1">
+                        {canEdit && (
+                          <button
+                            type="button"
+                            disabled={isPending}
+                            onClick={() => startEdit(tx)}
+                            aria-label={
+                              tx.transfer_group_id
+                                ? `Edit transfer of ${formattedAmount}`
+                                : `Edit ${primaryTitle} of ${formattedAmount}`
+                            }
+                            className="inline-flex items-center gap-1 rounded-sm px-2 py-1 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                          >
+                            <span>Edit</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={isPending}
+                          onClick={() => startConfirm(tx)}
+                          aria-label={
+                            tx.transfer_group_id
+                              ? `Delete paired transfer of ${formattedAmount}`
+                              : `Delete ${primaryTitle} of ${formattedAmount}`
+                          }
+                          className="inline-flex items-center gap-1 rounded-sm px-2 py-1 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
                         >
-                          <path d="M3 6h18" />
-                          <path d="M8 6V4h8v2" />
-                          <path d="M19 6l-1 14H6L5 6" />
-                          <path d="M10 11v6" />
-                          <path d="M14 11v6" />
-                        </svg>
-                        <span>Delete</span>
-                      </button>
+                          <svg
+                            className="h-3.5 w-3.5"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth={1.75}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M3 6h18" />
+                            <path d="M8 6V4h8v2" />
+                            <path d="M19 6l-1 14H6L5 6" />
+                            <path d="M10 11v6" />
+                            <path d="M14 11v6" />
+                          </svg>
+                          <span>Delete</span>
+                        </button>
+                      </div>
                     )}
                   </td>
                 </tr>
@@ -499,31 +572,22 @@ export function LedgerTable({
 
       {/* Mobile scannable two-line hairline rows */}
       <ul className="divide-y divide-zinc-200 border-y border-zinc-200 md:hidden">
-        {transactions.map((tx) => {
-          const isTransfer =
-            tx.transfer_group_id !== null || tx.type === 'transfer';
-          const isIncome = !isTransfer && tx.type === 'income';
-          const isInflow = tx.type === 'income';
-          const actionKey = getRowActionKey(tx);
-          const isConfirming = confirmTxId === tx.id;
-          const isLinkedLeg =
-            !isConfirming &&
-            confirmGroupId !== null &&
-            tx.transfer_group_id === confirmGroupId;
-          const isHighlighted = isConfirming || isLinkedLeg;
-          const isDeleting = isPending && deletingKey === actionKey;
-          const { date, time } = formatDateParts(tx.occurred_at, dateFormatters);
-          const formattedAmount = formatMoney(tx.amount_minor, currencyCode);
-
-          const primaryTitle = isTransfer
-            ? tx.counterpart_account_name
-              ? isInflow
-                ? `Transfer from ${tx.counterpart_account_name}`
-                : `Transfer to ${tx.counterpart_account_name}`
-              : isInflow
-                ? 'Transfer in'
-                : 'Transfer out'
-            : tx.category_name || 'Uncategorized';
+        {rows.map((row) => {
+          const {
+            tx,
+            isTransfer,
+            isInflow,
+            isIncome,
+            isConfirming,
+            isLinkedLeg,
+            isHighlighted,
+            isDeleting,
+            date,
+            time,
+            formattedAmount,
+            primaryTitle,
+            canEdit,
+          } = row;
 
           return (
             <li
@@ -541,16 +605,21 @@ export function LedgerTable({
                   amountMinor={tx.amount_minor}
                   currencyCode={currencyCode}
                   signMode={isInflow ? 'inflow' : 'outflow'}
-                  tone={isTransfer ? 'muted' : isIncome ? 'positive' : 'default'}
+                  tone={
+                    isTransfer ? 'muted' : isIncome ? 'positive' : 'default'
+                  }
                   className="shrink-0 text-right text-sm font-semibold"
                 />
               </div>
 
-              {/* Line 2: type cue, wallet, timestamp, note/exclusion, and inline delete action */}
+              {/* Line 2: type cue, wallet, timestamp, note/exclusion, and inline actions */}
               <div className="mt-1.5 flex min-w-0 items-start justify-between gap-3">
                 <div className="min-w-0 flex-1 text-xs text-zinc-600">
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <TypeBadge isTransfer={isTransfer} type={tx.type} />
+                    <TransactionTypeBadge
+                      isTransfer={isTransfer}
+                      type={tx.type}
+                    />
                     <p className="min-w-0 truncate">
                       <span className="font-medium text-zinc-800">
                         {tx.account_name}
@@ -563,9 +632,7 @@ export function LedgerTable({
                     </p>
                   </div>
                   {tx.note && (
-                    <p className="mt-1 break-words text-zinc-600">
-                      {tx.note}
-                    </p>
+                    <p className="mt-1 break-words text-zinc-600">{tx.note}</p>
                   )}
                   {isTransfer && (
                     <p className="mt-0.5 text-zinc-600">
@@ -580,19 +647,36 @@ export function LedgerTable({
                   </span>
                 ) : (
                   !isConfirming && (
-                    <button
-                      type="button"
-                      disabled={isPending}
-                      onClick={() => startConfirm(tx)}
-                      aria-label={
-                        tx.transfer_group_id
-                          ? `Delete paired transfer of ${formattedAmount}`
-                          : `Delete ${primaryTitle} of ${formattedAmount}`
-                      }
-                      className="shrink-0 rounded-sm px-2 py-1 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-                    >
-                      Delete
-                    </button>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {canEdit && (
+                        <button
+                          type="button"
+                          disabled={isPending}
+                          onClick={() => startEdit(tx)}
+                          aria-label={
+                            tx.transfer_group_id
+                              ? `Edit transfer of ${formattedAmount}`
+                              : `Edit ${primaryTitle} of ${formattedAmount}`
+                          }
+                          className="shrink-0 rounded-sm px-2 py-1 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                        >
+                          Edit
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={isPending}
+                        onClick={() => startConfirm(tx)}
+                        aria-label={
+                          tx.transfer_group_id
+                            ? `Delete paired transfer of ${formattedAmount}`
+                            : `Delete ${primaryTitle} of ${formattedAmount}`
+                        }
+                        className="shrink-0 rounded-sm px-2 py-1 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   )
                 )}
               </div>
@@ -631,6 +715,17 @@ export function LedgerTable({
           );
         })}
       </ul>
+
+      <TransactionEntryDialog
+        mode="edit"
+        open={editingEntry !== null}
+        onClose={() => setEditingEntry(null)}
+        wallets={activeWallets}
+        categories={categories}
+        currencyCode={currencyCode}
+        timeZone={timeZone}
+        initialEntry={editingEntry ?? undefined}
+      />
     </section>
   );
 }

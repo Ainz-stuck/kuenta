@@ -13,11 +13,13 @@ import {
   WALLET_TYPE_LABELS,
   WalletTypeIcon,
 } from '@/src/components/ui/FinanceChrome';
-import { parseMoneyToMinor } from '@/src/lib/money';
+import { useToast } from '@/src/components/ui/ToastProvider';
+import { formatMoney, parseMoneyToMinor } from '@/src/lib/money';
 import type { AccountBalanceRow, AccountType } from '@/src/types/database.types';
 
 export interface WalletGridProps {
   wallets: AccountBalanceRow[];
+  archivedWallets?: AccountBalanceRow[];
   currencyCode?: string;
 }
 
@@ -35,9 +37,11 @@ function normalizeWalletCopy(message: string): string {
 
 export function WalletGrid({
   wallets,
+  archivedWallets = [],
   currencyCode = 'PHP',
 }: WalletGridProps) {
   const router = useRouter();
+  const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
 
   const [isAdding, setIsAdding] = useState(false);
@@ -51,6 +55,7 @@ export function WalletGrid({
   const [confirmArchiveId, setConfirmArchiveId] = useState<string | null>(null);
   const [busyWalletId, setBusyWalletId] = useState<string | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
 
   const totalMinor = wallets.reduce(
     (sum, wallet) => sum + BigInt(Math.trunc(wallet.balance_minor)),
@@ -117,6 +122,7 @@ export function WalletGrid({
 
         resetAddForm();
         setIsAdding(false);
+        toast({ message: 'Wallet added', tone: 'success' });
         router.refresh();
       } catch {
         setFormError(
@@ -168,6 +174,7 @@ export function WalletGrid({
 
         setEditingId(null);
         setEditingName('');
+        toast({ message: 'Wallet renamed', tone: 'success' });
         router.refresh();
       } catch {
         setRowError(
@@ -201,10 +208,40 @@ export function WalletGrid({
           setEditingId(null);
           setEditingName('');
         }
+        toast({ message: 'Wallet archived', tone: 'success' });
         router.refresh();
       } catch {
         setRowError(
           'Could not archive wallet due to a network error. Please try again.'
+        );
+      } finally {
+        setBusyWalletId(null);
+      }
+    });
+  }
+
+  function handleRestore(walletId: string) {
+    if (isPending) return;
+    setRowError(null);
+    setBusyWalletId(walletId);
+
+    startTransition(async () => {
+      try {
+        const result = await archiveAccount({
+          id: walletId,
+          is_archived: false,
+        });
+
+        if (!result.success) {
+          setRowError(normalizeWalletCopy(result.error));
+          return;
+        }
+
+        toast({ message: 'Wallet restored', tone: 'success' });
+        router.refresh();
+      } catch {
+        setRowError(
+          'Could not restore wallet due to a network error. Please try again.'
         );
       } finally {
         setBusyWalletId(null);
@@ -468,73 +505,88 @@ export function WalletGrid({
                       />
                     </div>
                   ) : (
-                    <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                      <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <WalletTypeIcon type={wallet.type} />
-                          <span className="truncate text-sm font-medium text-zinc-950">
-                            {wallet.name}
-                          </span>
-                          <span className="shrink-0 rounded-xs border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[11px] font-medium leading-none text-zinc-700">
-                            {WALLET_TYPE_LABELS[wallet.type]}
-                          </span>
+                    <div>
+                      <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                        <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <WalletTypeIcon type={wallet.type} />
+                            <span className="truncate text-sm font-medium text-zinc-950">
+                              {wallet.name}
+                            </span>
+                            <span className="shrink-0 rounded-xs border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[11px] font-medium leading-none text-zinc-700">
+                              {WALLET_TYPE_LABELS[wallet.type]}
+                            </span>
+                          </div>
+
+                          <MoneyDisplay
+                            amountMinor={wallet.balance_minor}
+                            currencyCode={currencyCode}
+                            tone={isNegative ? 'negative' : 'default'}
+                            className="shrink-0 text-right text-sm font-semibold"
+                          />
                         </div>
 
-                        <MoneyDisplay
-                          amountMinor={wallet.balance_minor}
-                          currencyCode={currencyCode}
-                          tone={isNegative ? 'negative' : 'default'}
-                          className="shrink-0 text-right text-sm font-semibold"
-                        />
+                        <div className="flex shrink-0 items-center justify-end gap-1">
+                          {isConfirmingArchive ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleArchiveConfirm(wallet.id)}
+                                disabled={isRowBusy}
+                                className="min-h-9 rounded-sm border border-red-300 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-900 transition-colors duration-150 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
+                              >
+                                {isRowBusy ? 'Archiving...' : 'Confirm archive'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmArchiveId(null)}
+                                disabled={isRowBusy}
+                                className="min-h-9 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
+                              >
+                                Cancel
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => startRename(wallet)}
+                                disabled={isPending}
+                                className="min-h-9 rounded-sm px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
+                                aria-label={`Rename ${wallet.name}`}
+                              >
+                                Rename
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRowError(null);
+                                  setEditingId(null);
+                                  setConfirmArchiveId(wallet.id);
+                                }}
+                                disabled={isPending}
+                                className="min-h-9 rounded-sm px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-red-50 hover:text-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
+                                aria-label={`Archive ${wallet.name}`}
+                              >
+                                Archive
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
 
-                      <div className="flex shrink-0 items-center justify-end gap-1">
-                        {isConfirmingArchive ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleArchiveConfirm(wallet.id)}
-                              disabled={isRowBusy}
-                              className="min-h-9 rounded-sm border border-red-300 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-900 transition-colors duration-150 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
-                            >
-                              {isRowBusy ? 'Archiving...' : 'Confirm archive'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmArchiveId(null)}
-                              disabled={isRowBusy}
-                              className="min-h-9 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
-                            >
-                              Cancel
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => startRename(wallet)}
-                              disabled={isPending}
-                              className="min-h-9 rounded-sm px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
-                              aria-label={`Rename ${wallet.name}`}
-                            >
-                              Rename
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setRowError(null);
-                                setEditingId(null);
-                                setConfirmArchiveId(wallet.id);
-                              }}
-                              disabled={isPending}
-                              className="min-h-9 rounded-sm px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-red-50 hover:text-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
-                              aria-label={`Archive ${wallet.name}`}
-                            >
-                              Archive
-                            </button>
-                          </>
-                        )}
-                      </div>
+                      {isConfirmingArchive && wallet.balance_minor !== 0 && (
+                        <p
+                          role="alert"
+                          className="mt-2 rounded-sm border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-950 tabular-nums"
+                        >
+                          Archiving removes{' '}
+                          <span className="font-semibold">
+                            {formatMoney(wallet.balance_minor, currencyCode)}
+                          </span>{' '}
+                          from Net worth until restored.
+                        </p>
+                      )}
                     </div>
                   )}
                 </li>
@@ -554,6 +606,88 @@ export function WalletGrid({
               className="text-right text-base font-semibold"
             />
           </div>
+        </div>
+      )}
+
+      {archivedWallets.length > 0 && (
+        <div className="mt-4">
+          <button
+            type="button"
+            onClick={() => setShowArchived((prev) => !prev)}
+            aria-expanded={showArchived}
+            aria-controls="archived-wallets-panel"
+            className="inline-flex items-center gap-1.5 rounded-sm px-1.5 py-1 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+          >
+            <svg
+              className={`h-3.5 w-3.5 transition-transform duration-150 motion-reduce:transition-none ${
+                showArchived ? 'rotate-90' : ''
+              }`}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.75}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+            <span className="tabular-nums">
+              Archived wallets ({archivedWallets.length})
+            </span>
+          </button>
+
+          {showArchived && (
+            <div
+              id="archived-wallets-panel"
+              className="mt-2 border-y border-zinc-200 bg-zinc-50/50"
+            >
+              <ul className="divide-y divide-zinc-200">
+                {archivedWallets.map((wallet) => {
+                  const isRowBusy = isPending && busyWalletId === wallet.id;
+                  const isNegative = wallet.balance_minor < 0;
+
+                  return (
+                    <li
+                      key={wallet.id}
+                      className="flex flex-col gap-1.5 px-2 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+                    >
+                      <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <WalletTypeIcon type={wallet.type} />
+                          <span className="truncate text-sm font-medium text-zinc-700">
+                            {wallet.name}
+                          </span>
+                          <span className="shrink-0 rounded-xs border border-zinc-200 bg-white px-1.5 py-0.5 text-[11px] font-medium leading-none text-zinc-600">
+                            {WALLET_TYPE_LABELS[wallet.type]}
+                          </span>
+                        </div>
+
+                        <MoneyDisplay
+                          amountMinor={wallet.balance_minor}
+                          currencyCode={currencyCode}
+                          tone={isNegative ? 'negative' : 'muted'}
+                          className="shrink-0 text-right text-sm font-medium"
+                        />
+                      </div>
+
+                      <div className="flex shrink-0 items-center justify-end">
+                        <button
+                          type="button"
+                          onClick={() => handleRestore(wallet.id)}
+                          disabled={isPending}
+                          aria-label={`Restore ${wallet.name}`}
+                          className="min-h-9 rounded-sm border border-zinc-300 bg-white px-2.5 py-1 text-xs font-medium text-zinc-800 transition-colors duration-150 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0"
+                        >
+                          {isRowBusy ? 'Restoring...' : 'Restore'}
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
         </div>
       )}
     </section>

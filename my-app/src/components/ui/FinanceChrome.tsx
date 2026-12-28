@@ -1,8 +1,16 @@
 import React from 'react';
 import Link from 'next/link';
 import { signOut } from '@/src/actions/auth';
+import {
+  MonthStepperClient,
+  type MonthStepperProps,
+} from '@/src/components/ui/ToastProvider';
 import { formatMoney } from '@/src/lib/money';
-import type { AccountType, BudgetStatus } from '@/src/types/database.types';
+import type {
+  AccountType,
+  BudgetStatus,
+  TransactionType,
+} from '@/src/types/database.types';
 
 export interface MoneyDisplayProps {
   amountMinor: number | bigint;
@@ -304,8 +312,157 @@ export function BudgetStatusBadge({
   );
 }
 
+export function TransactionTypeBadge({
+  isTransfer,
+  type,
+  size = 'md',
+}: {
+  isTransfer: boolean;
+  type: TransactionType;
+  size?: 'sm' | 'md';
+}): React.JSX.Element {
+  const textClass =
+    size === 'sm' ? 'text-[11px] leading-none' : 'text-xs';
+  const iconClass =
+    size === 'sm' ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0';
+
+  if (isTransfer) {
+    return (
+      <span
+        className={`inline-flex shrink-0 items-center gap-1 rounded-xs border border-zinc-300 bg-zinc-100 px-1.5 py-0.5 font-medium text-zinc-800 ${textClass}`}
+      >
+        <svg
+          className={`${iconClass} text-zinc-700`}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.75}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M8 7h12m0 0-3.5-3.5M20 7l-3.5 3.5" />
+          <path d="M16 17H4m0 0 3.5 3.5M4 17l3.5-3.5" />
+        </svg>
+        <span>Transfer</span>
+      </span>
+    );
+  }
+
+  if (type === 'income') {
+    return (
+      <span
+        className={`inline-flex shrink-0 items-center gap-1 rounded-xs border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-medium text-emerald-900 ${textClass}`}
+      >
+        <svg
+          className={`${iconClass} text-emerald-800`}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.75}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M7 17 17 7" />
+          <path d="M8 7h9v9" />
+        </svg>
+        <span>Income</span>
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center gap-1 rounded-xs border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-medium text-zinc-800 ${textClass}`}
+    >
+      <svg
+        className={`${iconClass} text-zinc-600`}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.75}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M17 7 7 17" />
+        <path d="M16 17H7V8" />
+      </svg>
+      <span>Expense</span>
+    </span>
+  );
+}
+
+export function BudgetRunwayBar({
+  categoryName,
+  percent,
+  status,
+  thresholdPct,
+  percentLabel,
+}: {
+  categoryName: string;
+  percent: number;
+  status: BudgetStatus;
+  thresholdPct: number;
+  percentLabel: string;
+}): React.JSX.Element {
+  const clampedThreshold = Math.min(Math.max(thresholdPct, 1), 100);
+  const fillWidthPct = Math.min(Math.max(percent, 0), 100);
+  const meta = BUDGET_STATUS_META[status];
+
+  return (
+    <div
+      role="progressbar"
+      aria-valuenow={Math.min(Math.round(percent), 100)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuetext={`${percentLabel} used (${meta.label})`}
+      aria-label={`${categoryName} monthly budget: ${percentLabel} used (${meta.label}), alert threshold at ${clampedThreshold}%`}
+      className="relative h-2 w-full rounded-xs bg-zinc-100 ring-1 ring-inset ring-zinc-200/80"
+    >
+      <div
+        className={`h-full rounded-xs transition-[width] duration-200 motion-reduce:transition-none ${meta.barClass}`}
+        style={{ width: `${fillWidthPct}%` }}
+      />
+      {!(clampedThreshold === 100 && status === 'exceeded') ? (
+        <span
+          aria-hidden="true"
+          title={`Alert threshold: ${clampedThreshold}%`}
+          className="pointer-events-none absolute -top-1 -bottom-1 w-0.5 -translate-x-1/2 bg-zinc-700"
+          style={{ left: `${clampedThreshold}%` }}
+        />
+      ) : null}
+      {status === 'exceeded' ? (
+        <span
+          aria-hidden="true"
+          title="Budget limit exceeded"
+          className="pointer-events-none absolute -top-0.5 -bottom-0.5 right-0 w-1 rounded-r-xs bg-red-900"
+        />
+      ) : null}
+    </div>
+  );
+}
+
+export function MonthStepper({
+  basePath,
+  selectedMonth,
+  prevMonth,
+  nextMonth,
+}: MonthStepperProps): React.JSX.Element {
+  return (
+    <MonthStepperClient
+      key={selectedMonth}
+      basePath={basePath}
+      selectedMonth={selectedMonth}
+      prevMonth={prevMonth}
+      nextMonth={nextMonth}
+    />
+  );
+}
+
 export interface AppHeaderProps {
-  activePage: 'dashboard' | 'transactions' | 'budgets';
+  activePage: 'dashboard' | 'transactions' | 'budgets' | 'settings';
   month?: string;
   rightSlot?: React.ReactNode;
   showSignOut?: boolean;
@@ -315,10 +472,12 @@ const NAV_ITEMS: ReadonlyArray<{
   key: AppHeaderProps['activePage'];
   label: string;
   href: string;
+  preserveMonth: boolean;
 }> = [
-  { key: 'dashboard', label: 'Overview', href: '/dashboard' },
-  { key: 'transactions', label: 'Ledger', href: '/transactions' },
-  { key: 'budgets', label: 'Budgets', href: '/budgets' },
+  { key: 'dashboard', label: 'Overview', href: '/dashboard', preserveMonth: true },
+  { key: 'transactions', label: 'Ledger', href: '/transactions', preserveMonth: true },
+  { key: 'budgets', label: 'Budgets', href: '/budgets', preserveMonth: true },
+  { key: 'settings', label: 'Settings', href: '/settings', preserveMonth: false },
 ];
 
 export function AppHeader({
@@ -350,7 +509,7 @@ export function AppHeader({
               return (
                 <Link
                   key={item.key}
-                  href={`${item.href}${monthSuffix}`}
+                  href={item.preserveMonth ? `${item.href}${monthSuffix}` : item.href}
                   aria-current={isActive ? 'page' : undefined}
                   className={
                     isActive

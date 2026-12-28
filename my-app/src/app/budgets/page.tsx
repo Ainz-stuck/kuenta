@@ -7,10 +7,10 @@ import {
   AppHeader,
   BudgetStatusIcon,
   MoneyDisplay,
+  MonthStepper,
   StatCard,
 } from '@/src/components/ui/FinanceChrome';
 import {
-  DEFAULT_CURRENCY,
   formatMonthDisplay,
   getCurrentMonthInTimeZone,
   resolveSafeTimeZone,
@@ -19,6 +19,7 @@ import {
 import {
   getBudgetPercent,
   getBudgetStatus,
+  resolveSafeCurrencyCode,
 } from '@/src/lib/money';
 import { createClient } from '@/src/lib/supabase/server';
 import { monthSchema } from '@/src/lib/validators/finance';
@@ -105,7 +106,11 @@ function BudgetsSkeleton(): React.JSX.Element {
 async function BudgetsContent({
   searchParams,
 }: BudgetsPageProps): Promise<React.JSX.Element> {
-  const supabase = await createClient();
+  const [resolvedSearchParams, supabase] = await Promise.all([
+    searchParams,
+    createClient(),
+  ]);
+
   const { data: claimsData, error: claimsError } =
     await supabase.auth.getClaims();
 
@@ -113,7 +118,6 @@ async function BudgetsContent({
     redirect('/login');
   }
 
-  const resolvedSearchParams = await searchParams;
   const rawMonthParam = Array.isArray(resolvedSearchParams.month)
     ? resolvedSearchParams.month[0]
     : resolvedSearchParams.month;
@@ -158,7 +162,9 @@ async function BudgetsContent({
     queryErrors.push(`Categories: ${categoriesResult.error.message}`);
   }
 
-  const currencyCode = profileResult.data?.currency_code?.trim() || DEFAULT_CURRENCY;
+  const currencyCode = resolveSafeCurrencyCode(
+    profileResult.data?.currency_code
+  );
   const timezone = resolveSafeTimeZone(profileResult.data?.timezone);
   const month = validMonthParam ?? getCurrentMonthInTimeZone(timezone);
 
@@ -171,6 +177,8 @@ async function BudgetsContent({
   if (budgetsResult.error) {
     queryErrors.push(`Budgets: ${budgetsResult.error.message}`);
   }
+
+  const hasBudgetsError = Boolean(budgetsResult.error);
 
   const activeWallets: Pick<
     AccountBalanceRow,
@@ -226,6 +234,7 @@ async function BudgetsContent({
   const prevMonth = shiftMonth(month, -1);
   const nextMonth = shiftMonth(month, 1);
   const monthHeading = formatMonthDisplay(month, 'long');
+  const retryHref = `/budgets?month=${encodeURIComponent(month)}`;
 
   return (
     <div className="min-h-screen bg-white text-zinc-950">
@@ -237,6 +246,7 @@ async function BudgetsContent({
             wallets={activeWallets}
             categories={categories}
             currencyCode={currencyCode}
+            timeZone={timezone}
           />
         }
       />
@@ -253,99 +263,50 @@ async function BudgetsContent({
             </p>
           </div>
 
-          <div className="flex max-w-full min-w-0 items-center rounded-sm border border-zinc-300 bg-white">
-            <Link
-              href={`/budgets?month=${encodeURIComponent(prevMonth)}`}
-              aria-label={`Previous month (${formatMonthDisplay(prevMonth, 'long')})`}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-l-sm border-r border-zinc-200 text-zinc-600 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-            >
-              <svg
-                className="h-3.5 w-3.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.75}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="m15 18-6-6 6-6" />
-              </svg>
-            </Link>
-
-            <form
-              key={month}
-              method="GET"
-              action="/budgets"
-              className="flex min-w-0 items-center"
-            >
-              <label htmlFor="budgets-month-picker" className="sr-only">
-                Select budget month
-              </label>
-              <input
-                id="budgets-month-picker"
-                type="month"
-                name="month"
-                defaultValue={month}
-                className="h-9 w-[8.75rem] min-w-0 bg-transparent px-2.5 text-base font-medium tabular-nums text-zinc-900 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 sm:w-auto sm:text-sm"
-              />
-              <button
-                type="submit"
-                className="h-9 shrink-0 border-l border-zinc-200 px-3 text-sm font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-              >
-                Go
-              </button>
-            </form>
-
-            <Link
-              href={`/budgets?month=${encodeURIComponent(nextMonth)}`}
-              aria-label={`Next month (${formatMonthDisplay(nextMonth, 'long')})`}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-r-sm border-l border-zinc-200 text-zinc-600 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-            >
-              <svg
-                className="h-3.5 w-3.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.75}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="m9 18 6-6-6-6" />
-              </svg>
-            </Link>
-          </div>
+          <MonthStepper
+            basePath="/budgets"
+            selectedMonth={month}
+            prevMonth={prevMonth}
+            nextMonth={nextMonth}
+          />
         </div>
 
         {queryErrors.length > 0 ? (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-sm border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900"
+            className="flex flex-col justify-between gap-3 rounded-sm border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 sm:flex-row sm:items-center"
           >
-            <svg
-              className="mt-0.5 h-4 w-4 shrink-0 text-red-700"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.75}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <path d="M12 8v4" />
-              <path d="M12 16h.01" />
-            </svg>
-            <div>
-              <p className="font-medium">
-                Some budget data could not be loaded. Reload the page to try
-                again.
-              </p>
-              <p className="mt-0.5 text-xs text-red-800">
-                {queryErrors.join(' · ')}
-              </p>
+            <div className="flex items-start gap-2.5">
+              <svg
+                className="mt-0.5 h-4 w-4 shrink-0 text-red-700"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.75}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <path d="M12 8v4" />
+                <path d="M12 16h.01" />
+              </svg>
+              <div>
+                <p className="font-medium">
+                  Some budget data could not be loaded. Reload the page to try
+                  again.
+                </p>
+                <p className="mt-0.5 text-xs text-red-800">
+                  {queryErrors.join(' · ')}
+                </p>
+              </div>
             </div>
+            <Link
+              href={retryHref}
+              className="shrink-0 rounded-sm border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-900 transition-colors duration-150 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+            >
+              Retry
+            </Link>
           </div>
         ) : null}
 
@@ -354,47 +315,87 @@ async function BudgetsContent({
             <StatCard
               label="Total budgeted"
               value={
-                <MoneyDisplay
-                  amountMinor={totalBudgetedMinor}
-                  currencyCode={currencyCode}
-                  className="text-xl font-semibold tracking-tight"
-                />
+                hasBudgetsError ? (
+                  <span className="text-base font-medium text-zinc-500">
+                    Unavailable
+                  </span>
+                ) : (
+                  <MoneyDisplay
+                    amountMinor={totalBudgetedMinor}
+                    currencyCode={currencyCode}
+                    className="text-xl font-semibold tracking-tight"
+                  />
+                )
               }
-              caption={`${budgets.length} ${budgets.length === 1 ? 'category' : 'categories'}`}
+              caption={
+                hasBudgetsError
+                  ? 'Could not load budgets'
+                  : `${budgets.length} ${budgets.length === 1 ? 'category' : 'categories'}`
+              }
               className="py-4 sm:pr-6 lg:py-5"
             />
 
             <StatCard
               label="Total spent"
               value={
-                <MoneyDisplay
-                  amountMinor={totalSpentMinor}
-                  currencyCode={currencyCode}
-                  className="text-xl font-semibold tracking-tight"
-                />
+                hasBudgetsError ? (
+                  <span className="text-base font-medium text-zinc-500">
+                    Unavailable
+                  </span>
+                ) : (
+                  <MoneyDisplay
+                    amountMinor={totalSpentMinor}
+                    currencyCode={currencyCode}
+                    className="text-xl font-semibold tracking-tight"
+                  />
+                )
               }
               caption={
-                budgets.length > 0
-                  ? `${overallPercent.toFixed(1)}% of total limit`
-                  : 'No limits set'
+                hasBudgetsError
+                  ? 'Could not load budgets'
+                  : budgets.length > 0
+                    ? `${overallPercent.toFixed(1)}% of total limit`
+                    : 'No limits set'
               }
               className="py-4 sm:border-l sm:border-zinc-200 sm:pl-6 lg:border-l-0 lg:px-6 lg:py-5"
             />
 
             <StatCard
-              label={totalRemainingMinor < 0 ? 'Over budget' : 'Remaining'}
+              label={
+                !hasBudgetsError && totalRemainingMinor < 0
+                  ? 'Over budget'
+                  : 'Remaining'
+              }
               value={
-                <MoneyDisplay
-                  amountMinor={Math.abs(totalRemainingMinor)}
-                  currencyCode={currencyCode}
-                  tone={totalRemainingMinor < 0 ? 'negative' : 'positive'}
-                  className="text-xl font-semibold tracking-tight"
-                />
+                hasBudgetsError ? (
+                  <span className="text-base font-medium text-zinc-500">
+                    Unavailable
+                  </span>
+                ) : (
+                  <MoneyDisplay
+                    amountMinor={Math.abs(totalRemainingMinor)}
+                    currencyCode={currencyCode}
+                    tone={
+                      budgets.length === 0
+                        ? 'default'
+                        : totalRemainingMinor < 0
+                          ? 'negative'
+                          : totalRemainingMinor > 0
+                            ? 'positive'
+                            : 'default'
+                    }
+                    className="text-xl font-semibold tracking-tight"
+                  />
+                )
               }
               caption={
-                totalRemainingMinor < 0
-                  ? 'Above combined limit'
-                  : 'Available headroom'
+                hasBudgetsError
+                  ? 'Could not load budgets'
+                  : budgets.length === 0
+                    ? 'No limits set'
+                    : totalRemainingMinor < 0
+                      ? 'Above combined limit'
+                      : 'Available headroom'
               }
               className="py-4 sm:border-t sm:border-zinc-200 sm:pr-6 lg:border-t-0 lg:px-6 lg:py-5"
             />
@@ -402,34 +403,44 @@ async function BudgetsContent({
             <StatCard
               label="Alerts"
               value={
-                <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium tabular-nums">
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-xs border px-1.5 py-0.5 ${
-                      exceededCount > 0
-                        ? 'border-red-300 bg-red-50 text-red-900'
-                        : 'border-zinc-200 bg-zinc-50 text-zinc-600'
-                    }`}
-                  >
-                    <BudgetStatusIcon status="exceeded" />
-                    <span>{exceededCount} Exceeded</span>
+                hasBudgetsError ? (
+                  <span className="text-base font-medium text-zinc-500">
+                    Unavailable
                   </span>
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-xs border px-1.5 py-0.5 ${
-                      warningCount > 0
-                        ? 'border-amber-300 bg-amber-50 text-amber-950'
-                        : 'border-zinc-200 bg-zinc-50 text-zinc-600'
-                    }`}
-                  >
-                    <BudgetStatusIcon status="warning" />
-                    <span>{warningCount} Warning</span>
-                  </span>
-                </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium tabular-nums">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-xs border px-1.5 py-0.5 ${
+                        exceededCount > 0
+                          ? 'border-red-300 bg-red-50 text-red-900'
+                          : 'border-zinc-200 bg-zinc-50 text-zinc-600'
+                      }`}
+                    >
+                      <BudgetStatusIcon status="exceeded" />
+                      <span>{exceededCount} Exceeded</span>
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-xs border px-1.5 py-0.5 ${
+                        warningCount > 0
+                          ? 'border-amber-300 bg-amber-50 text-amber-950'
+                          : 'border-zinc-200 bg-zinc-50 text-zinc-600'
+                      }`}
+                    >
+                      <BudgetStatusIcon status="warning" />
+                      <span>{warningCount} Warning</span>
+                    </span>
+                  </div>
+                )
               }
               caption={
-                <span className="inline-flex items-center gap-1">
-                  <BudgetStatusIcon status="ok" />
-                  <span>{okCount} OK</span>
-                </span>
+                hasBudgetsError ? (
+                  'Could not load budgets'
+                ) : (
+                  <span className="inline-flex items-center gap-1">
+                    <BudgetStatusIcon status="ok" />
+                    <span>{okCount} OK</span>
+                  </span>
+                )
               }
               className="py-4 sm:border-t sm:border-l sm:border-zinc-200 sm:pl-6 lg:border-t-0 lg:border-l-0 lg:pl-6 lg:py-5"
             />
@@ -437,13 +448,27 @@ async function BudgetsContent({
         </section>
 
         <section aria-label="Category budgets">
-          <BudgetList
-            key={month}
-            budgets={budgets}
-            categories={categories}
-            month={month}
-            currencyCode={currencyCode}
-          />
+          {hasBudgetsError ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-y border-zinc-200 bg-zinc-50/50 px-4 py-8 text-sm text-zinc-600">
+              <span>
+                Monthly budgets could not be loaded for {monthHeading}.
+              </span>
+              <Link
+                href={retryHref}
+                className="rounded-sm border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-900 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+              >
+                Retry
+              </Link>
+            </div>
+          ) : (
+            <BudgetList
+              key={month}
+              budgets={budgets}
+              categories={categories}
+              month={month}
+              currencyCode={currencyCode}
+            />
+          )}
         </section>
       </main>
     </div>

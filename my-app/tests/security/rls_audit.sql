@@ -11,13 +11,22 @@ DECLARE
   v_a_cash_id uuid;
   v_a_gcash_id uuid;
   v_a_archived_id uuid;
+  v_a_bpi_id uuid;
   v_b_cash_id uuid;
   v_a_cat_id uuid;
+  v_a_cat2_id uuid;
   v_a_income_cat_id uuid;
   v_a_expense_id uuid;
   v_a_transfer_group_id uuid;
+  v_a_archived_transfer_group_id uuid;
   v_a_transfer_leg_id uuid;
   v_a_budget_id uuid;
+  v_first_budget_cat_id uuid;
+  v_second_budget_cat_id uuid;
+  v_updated_group_id uuid;
+  v_outflow_account_id uuid;
+  v_inflow_account_id uuid;
+  v_archived_balance bigint;
   v_count int;
   v_row_count int;
   v_deleted_count int;
@@ -318,8 +327,23 @@ BEGIN
   RETURNING id INTO v_a_income_cat_id;
 
   INSERT INTO public.accounts (user_id, name, type, initial_balance_minor, is_archived)
-  VALUES (v_user_a, 'Audit Archived', 'bank'::public.account_type, 0, TRUE)
+  VALUES (v_user_a, 'Audit Archived', 'bank'::public.account_type, 75000, TRUE)
   RETURNING id INTO v_a_archived_id;
+
+  -- Verify get_archived_account_balances() returns User A's archived wallet with exact balance
+  SELECT COUNT(*) INTO v_count FROM public.get_archived_account_balances();
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'FAIL [2p]: Expected 1 archived wallet for User A, found %', v_count;
+  END IF;
+
+  SELECT balance_minor
+  INTO v_archived_balance
+  FROM public.get_archived_account_balances()
+  WHERE id = v_a_archived_id AND is_archived = TRUE;
+
+  IF NOT FOUND OR v_archived_balance <> 75000 THEN
+    RAISE EXCEPTION 'FAIL [2q]: Unexpected archived balance for User A (got %, expected 75000)', v_archived_balance;
+  END IF;
 
   ---------------------------------------------------------------------------
   -- 3. Impersonate User B: Strict Cross-User Isolation & Preset Protection
@@ -368,6 +392,11 @@ BEGIN
   WHERE id IN (v_a_cash_id, v_a_gcash_id);
   IF v_count <> 0 THEN
     RAISE EXCEPTION 'FAIL [3g]: User B saw % of User A rows via get_account_balances()', v_count;
+  END IF;
+
+  SELECT COUNT(*) INTO v_count FROM public.get_archived_account_balances();
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [3g1]: User B saw % rows via get_archived_account_balances()', v_count;
   END IF;
 
   SELECT COUNT(*) INTO v_count FROM public.get_monthly_budget_summary('2026-04');
@@ -571,7 +600,24 @@ BEGIN
     RAISE EXCEPTION 'FAIL [3ad]: User B inserted a budget referencing User A category_id without 42501';
   END IF;
 
-  -- 3.7 Cross-user delete_transfer protection
+  -- 3.7 Cross-user update_transfer & delete_transfer protection
+  v_blocked := FALSE;
+  BEGIN
+    PERFORM public.update_transfer(
+      v_a_transfer_group_id,
+      v_b_cash_id,
+      v_a_gcash_id,
+      50000,
+      TIMESTAMPTZ '2026-04-16 05:00:00+00',
+      'Hijacked transfer'
+    );
+  EXCEPTION WHEN invalid_parameter_value THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [3ad1]: User B invoked update_transfer on User A transfer without 22023';
+  END IF;
+
   v_deleted_count := public.delete_transfer(v_a_transfer_group_id);
   IF v_deleted_count <> 0 THEN
     RAISE EXCEPTION 'FAIL [3ae]: User B delete_transfer on User A group returned % (expected 0)', v_deleted_count;
@@ -687,6 +733,126 @@ BEGIN
     RAISE EXCEPTION 'FAIL [4i]: User A directly deleted % transfer leg row(s) (expected 0)', v_row_count;
   END IF;
 
+  -- 4.7b Atomic update_transfer checks (owner happy path + guards + archived-leg edit)
+  v_blocked := FALSE;
+  BEGIN
+    PERFORM public.update_transfer(
+      v_a_transfer_group_id,
+      v_a_gcash_id,
+      v_a_gcash_id,
+      50000,
+      TIMESTAMPTZ '2026-04-16 05:00:00+00',
+      'Same account'
+    );
+  EXCEPTION WHEN invalid_parameter_value THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [4i1]: update_transfer allowed identical source and destination accounts without 22023';
+  END IF;
+
+  v_blocked := FALSE;
+  BEGIN
+    PERFORM public.update_transfer(
+      v_a_transfer_group_id,
+      v_a_gcash_id,
+      v_a_archived_id,
+      50000,
+      TIMESTAMPTZ '2026-04-16 05:00:00+00',
+      'Switch to unrelated archived wallet'
+    );
+  EXCEPTION WHEN invalid_parameter_value THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [4i2]: update_transfer allowed switching to an unrelated archived wallet without 22023';
+  END IF;
+
+  v_updated_group_id := public.update_transfer(
+    v_a_transfer_group_id,
+    v_a_cash_id,
+    v_a_gcash_id,
+    50000,
+    TIMESTAMPTZ '2026-04-16 05:00:00+00',
+    'Audit transfer updated'
+  );
+  IF v_updated_group_id IS DISTINCT FROM v_a_transfer_group_id THEN
+    RAISE EXCEPTION 'FAIL [4i3]: update_transfer returned unexpected group id %', v_updated_group_id;
+  END IF;
+
+  SELECT account_id INTO v_outflow_account_id
+  FROM public.transactions
+  WHERE transfer_group_id = v_a_transfer_group_id
+    AND type = 'expense'::public.transaction_type
+    AND amount_minor = 50000
+    AND note = 'Audit transfer updated';
+
+  SELECT account_id INTO v_inflow_account_id
+  FROM public.transactions
+  WHERE transfer_group_id = v_a_transfer_group_id
+    AND type = 'income'::public.transaction_type
+    AND amount_minor = 50000
+    AND note = 'Audit transfer updated';
+
+  IF v_outflow_account_id IS DISTINCT FROM v_a_cash_id OR v_inflow_account_id IS DISTINCT FROM v_a_gcash_id THEN
+    RAISE EXCEPTION 'FAIL [4i4]: update_transfer did not atomically move legs (from=%, to=%)',
+      v_outflow_account_id, v_inflow_account_id;
+  END IF;
+
+  -- Allow editing a transfer while keeping an already-archived leg wallet
+  INSERT INTO public.accounts (user_id, name, type, initial_balance_minor)
+  VALUES (v_user_a, 'Audit BPI', 'bank'::public.account_type, 100000)
+  RETURNING id INTO v_a_bpi_id;
+
+  v_a_archived_transfer_group_id := public.create_transfer(
+    v_a_bpi_id,
+    v_a_cash_id,
+    40000,
+    TIMESTAMPTZ '2026-04-17 05:00:00+00',
+    'Before archive'
+  );
+
+  UPDATE public.accounts
+  SET is_archived = TRUE
+  WHERE id = v_a_bpi_id;
+
+  v_updated_group_id := public.update_transfer(
+    v_a_archived_transfer_group_id,
+    v_a_bpi_id,
+    v_a_gcash_id,
+    30000,
+    TIMESTAMPTZ '2026-04-17 06:00:00+00',
+    'Edited while source archived'
+  );
+  IF v_updated_group_id IS DISTINCT FROM v_a_archived_transfer_group_id THEN
+    RAISE EXCEPTION 'FAIL [4i5]: update_transfer failed when keeping already-archived source wallet';
+  END IF;
+
+  SELECT balance_minor INTO v_archived_balance
+  FROM public.get_archived_account_balances()
+  WHERE id = v_a_bpi_id;
+  IF NOT FOUND OR v_archived_balance <> 70000 THEN
+    RAISE EXCEPTION 'FAIL [4i6]: Unexpected balance for archived BPI wallet after update_transfer (got %, expected 70000)', v_archived_balance;
+  END IF;
+
+  -- Swapping an already-archived leg into the opposite slot must be rejected (22023)
+  v_blocked := FALSE;
+  BEGIN
+    PERFORM public.update_transfer(
+      v_a_archived_transfer_group_id,
+      v_a_gcash_id,
+      v_a_bpi_id,
+      30000,
+      TIMESTAMPTZ '2026-04-17 07:00:00+00',
+      'Swap archived leg into destination'
+    );
+  EXCEPTION WHEN invalid_parameter_value THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [4i7]: update_transfer allowed swapping an archived leg into the opposite slot without 22023';
+  END IF;
+
   -- 4.8 Atomic delete_transfer deletes both legs for owner (returns 2)
   v_deleted_count := public.delete_transfer(v_a_transfer_group_id);
   IF v_deleted_count <> 2 THEN
@@ -734,8 +900,99 @@ BEGIN
     RAISE EXCEPTION 'FAIL [4n]: Valid profiles.timezone update affected % row(s) (expected 1)', v_row_count;
   END IF;
 
+  -- 4.10 Profile currency_code constraint rejects invalid values (23514)
+  v_blocked := FALSE;
+  BEGIN
+    UPDATE public.profiles
+    SET currency_code = '123'
+    WHERE id = v_user_a;
+  EXCEPTION WHEN check_violation THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [4o]: User A set numeric profiles.currency_code without 23514';
+  END IF;
+
+  v_blocked := FALSE;
+  BEGIN
+    UPDATE public.profiles
+    SET currency_code = 'ab'
+    WHERE id = v_user_a;
+  EXCEPTION WHEN check_violation THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [4p]: User A set short lowercase profiles.currency_code without 23514';
+  END IF;
+
+  UPDATE public.profiles
+  SET currency_code = 'USD'
+  WHERE id = v_user_a;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 1 THEN
+    RAISE EXCEPTION 'FAIL [4q]: Valid profiles.currency_code update affected % row(s) (expected 1)', v_row_count;
+  END IF;
+
+  -- 4.11 Immutable categories.type trigger rejects type changes (22023)
+  v_blocked := FALSE;
+  BEGIN
+    UPDATE public.categories
+    SET type = 'income'::public.category_type
+    WHERE id = v_a_cat_id;
+  EXCEPTION WHEN invalid_parameter_value THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [4r]: User A changed categories.type without 22023';
+  END IF;
+
+  UPDATE public.categories
+  SET name = 'Audit Coffee Renamed', color = '#047857'
+  WHERE id = v_a_cat_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 1 THEN
+    RAISE EXCEPTION 'FAIL [4s]: Valid category rename/recolor affected % row(s) (expected 1)', v_row_count;
+  END IF;
+
+  -- 4.12 Urgency-sorted get_monthly_budget_summary (highest percent_used first)
+  INSERT INTO public.categories (user_id, name, type, icon, color)
+  VALUES (v_user_a, 'Audit Groceries', 'expense'::public.category_type, 'tag', '#16a34a')
+  RETURNING id INTO v_a_cat2_id;
+
+  INSERT INTO public.transactions (
+    user_id, account_id, category_id, type, amount_minor, occurred_at, note
+  )
+  VALUES (
+    v_user_a,
+    v_a_gcash_id,
+    v_a_cat2_id,
+    'expense'::public.transaction_type,
+    180000,
+    TIMESTAMPTZ '2026-04-18 04:00:00+00',
+    'High utilization spend'
+  );
+
+  INSERT INTO public.budgets (user_id, category_id, month, limit_minor, alert_threshold_pct)
+  VALUES (v_user_a, v_a_cat2_id, '2026-04', 200000, 80);
+
+  SELECT category_id
+  INTO v_first_budget_cat_id
+  FROM public.get_monthly_budget_summary('2026-04')
+  LIMIT 1;
+
+  SELECT category_id
+  INTO v_second_budget_cat_id
+  FROM public.get_monthly_budget_summary('2026-04')
+  OFFSET 1
+  LIMIT 1;
+
+  IF v_first_budget_cat_id IS DISTINCT FROM v_a_cat2_id OR v_second_budget_cat_id IS DISTINCT FROM v_a_cat_id THEN
+    RAISE EXCEPTION 'FAIL [4t]: get_monthly_budget_summary did not order by percent_used DESC (first=%, second=%)',
+      v_first_budget_cat_id, v_second_budget_cat_id;
+  END IF;
+
   RESET ROLE;
-  RAISE NOTICE 'RLS audit passed: signup trigger, RPCs, two-user isolation, integrity triggers, transfer guards, timezone validation, and preset immutability verified.';
+  RAISE NOTICE 'RLS audit passed: signup trigger, 15 presets, RPCs, archived balances, update_transfer, urgency budget sort, two-user isolation, currency/category/timezone guards, and preset immutability verified.';
 END
 $$;
 

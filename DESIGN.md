@@ -171,14 +171,14 @@ Fixed `rem`-based Operate-mode scale:
 
 ## Layout
 
-- **Unified container width:** `max-w-6xl` (`72rem`) across every header and workspace page (`/`, `/login`, `/signup`, `/dashboard`, `/transactions`, `/budgets`) with `px-4 sm:px-6` horizontal padding so switching routes never shifts horizontally.
+- **Unified container width:** `max-w-6xl` (`72rem`) across every header and workspace page (`/`, `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/dashboard`, `/transactions`, `/budgets`, `/settings`) with `px-4 sm:px-6` horizontal padding so switching routes never shifts horizontally.
 - **Flat banded rhythm:** Sections sit flat on `bg-white` separated by `space-y-10` (`40px`) and 1px `border-y border-zinc-200` hairlines — never nested cards.
 - **Structural responsiveness:** 4-column hairline summary bands collapse to 2-column on tablet and 1–2-column on mobile; desktop ledger `<table>` collapses to two-line hairline mobile rows below `md`; filter bars wrap cleanly without horizontal overflow.
 
 ## Elevation & Depth
 
 - **Flat by default:** Workspace panels, wallet rows, stat bands, charts, and ledger tables have **zero drop shadows** (`shadow-none`). Separation comes from tonal shell contrast (`#fafafa` vs `#ffffff`) and 1px `#e4e4e7` hairlines.
-- **Transient overlay elevation only:** Subtle shadow (`shadow-xl`) and dimmed backdrop (`backdrop:bg-zinc-950/40`) are reserved exclusively for the native `<dialog>` in `QuickAddModal`.
+- **Transient overlay elevation only:** Subtle shadow (`shadow-xl` / `shadow-sm`) and dimmed backdrop (`backdrop:bg-zinc-950/40`) are reserved exclusively for the native `<dialog>` (`QuickAddModal` / `TransactionEntryDialog`) and flat confirmation toasts (`ToastProvider`).
 
 ## Shapes
 
@@ -190,13 +190,16 @@ Fixed `rem`-based Operate-mode scale:
 
 ## Components
 
-Shared primitives live in `my-app/src/components/ui/FinanceChrome.tsx`:
-- **AppHeader:** Tinted `bg-zinc-50 border-b border-zinc-200` top bar (`max-w-6xl`) with `BrandMark`, `Kuenta` wordmark, `?month=`-preserving nav links (`Overview`, `Ledger`, `Budgets`), `rightSlot` (`Quick add` + optional month selector), and server-action `Sign out` button.
-- **MoneyDisplay:** Minor-unit PHP formatter (`formatMoney` + `tabular-nums`) with explicit `signMode` (`auto` | `inflow` | `outflow`) and semantic `tone` (`default` | `positive` | `negative` | `muted`).
+Shared primitives live in `my-app/src/components/ui/FinanceChrome.tsx` and `my-app/src/components/ui/ToastProvider.tsx`:
+- **AppHeader:** Tinted `bg-zinc-50 border-b border-zinc-200` top bar (`max-w-6xl`) with `BrandMark`, `Kuenta` wordmark, four workspace tabs (`Overview`, `Ledger`, `Budgets`, `Settings` — preserving `?month=` across Overview/Ledger/Budgets), `rightSlot` (`Quick add` + optional month selector), and server-action `Sign out` button.
+- **MoneyDisplay:** Minor-unit currency formatter (`formatMoney` + `tabular-nums`) with explicit `signMode` (`auto` | `inflow` | `outflow`) and semantic `tone` (`default` | `positive` | `negative` | `muted`).
 - **StatCard:** Flat hairline metric cell (label, value slot, optional caption) used inside `border-y border-zinc-200` summary bands — no box shadow or nested borders.
-- **BudgetStatusBadge:** Non-color-only badge pairing uniform inline SVG icon (`check`, `warning triangle`, `alert circle`) with `OK` / `Warning` / `Exceeded` label.
+- **BudgetStatusBadge & BudgetRunwayBar:** Non-color-only badge pairing uniform inline SVG icon (`check`, `warning triangle`, `alert circle`) with `OK` / `Warning` / `Exceeded` label, paired with the shared proportional runway track, threshold tick, and right-edge overflow cap.
+- **TransactionTypeBadge & MonthStepper:** Shared `Expense` / `Income` / `Transfer` badge and cross-browser Prev / Month `<select>` + Year `<select>` / Next month navigator (avoiding `<input type="month">` gaps in Firefox Desktop and macOS Safari).
 - **EmptyState:** Flat hairline `border-y border-zinc-200` instructive empty state with title, concise recovery copy, and optional action slot.
-- **QuickAddModal:** Native `<dialog>` quick entry with roving-tabindex `Expense / Income / Transfer` tabs, `Escape` / backdrop dismissal, Enter-to-submit, inline field errors (`role="alert"`), and wallet-count empty guidance.
+- **QuickAddModal / TransactionEntryDialog:** Unified native `<dialog>` for creating and editing expenses, income, and atomic transfers in the user's `profiles.timezone`, with roving-tabindex tabs, `Escape` / backdrop dismissal, Enter-to-submit, inline field errors (`role="alert"`), and safe handling of entries on archived wallets.
+- **ToastProvider (`useToast`):** Zero-dependency flat hairline toast stack (`rounded-sm border bg-white`, deep-jade `#064e3b` success or `#b91c1c` error left accent bar, `role="status"` / `aria-live="polite"`, 4-second auto-dismiss, manual close button, `motion-reduce` friendly) anchored bottom-right on desktop and bottom-center on mobile.
+- **Settings Workspace (`/settings`):** Uses the same flat hairline banded rhythm (`Profile Preferences` currency & timezone, `Custom Categories` CRUD with exact affected counts on inline delete confirmation + read-only preset list, and `Account Security` password update).
 
 ## Do's and Don'ts
 

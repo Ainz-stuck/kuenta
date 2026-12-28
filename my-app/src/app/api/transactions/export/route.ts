@@ -3,17 +3,21 @@ import { z } from 'zod';
 import { createClient } from '@/src/lib/supabase/server';
 import { formatCsvRow } from '@/src/lib/csv';
 import {
-  DEFAULT_CURRENCY,
   formatOccurredAtLocal,
   resolveSafeTimeZone,
 } from '@/src/lib/dates';
-import { formatMinorDecimal } from '@/src/lib/money';
+import { formatMinorDecimal, resolveSafeCurrencyCode } from '@/src/lib/money';
 import {
   applyTransactionFilters,
   applyTransactionSort,
   buildKeysetCursorOr,
   type TransactionFilters,
 } from '@/src/lib/transaction-filters';
+import {
+  buildTransferLegsByGroup,
+  findTransferCounterpart,
+  type TransferLegRef,
+} from '@/src/lib/transfer-helpers';
 import {
   monthSchema,
   transactionTypeSchema,
@@ -23,6 +27,7 @@ import type { TransactionType } from '@/src/types/database.types';
 const uuidSchema = z.uuid();
 const EXPORT_BATCH_SIZE = 1000;
 const MAX_EXPORT_ROWS = 50_000;
+const TRANSFER_GROUP_CHUNK_SIZE = 500;
 
 interface ExportTransactionRow {
   id: string;
@@ -37,6 +42,19 @@ interface ExportTransactionRow {
 }
 
 export async function GET(request: NextRequest) {
+  // Access dynamic request searchParams before createClient() so Next.js 16
+  // cacheComponents bails out of static prerendering cleanly without env vars.
+  const { searchParams } = request.nextUrl;
+  const rawMonth = (searchParams.get('month') ?? '').trim();
+  const rawAccountId = (
+    searchParams.get('accountId') ??
+    searchParams.get('wallet') ??
+    ''
+  ).trim();
+  const rawCategoryId = (searchParams.get('categoryId') ?? '').trim();
+  const rawType = (searchParams.get('type') ?? '').trim();
+  const rawQuery = (searchParams.get('q') ?? '').trim().slice(0, 200);
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -49,17 +67,6 @@ export async function GET(request: NextRequest) {
       { status: 401, headers: { 'Cache-Control': 'no-store' } }
     );
   }
-
-  const { searchParams } = request.nextUrl;
-  const rawMonth = (searchParams.get('month') ?? '').trim();
-  const rawAccountId = (
-    searchParams.get('accountId') ??
-    searchParams.get('wallet') ??
-    ''
-  ).trim();
-  const rawCategoryId = (searchParams.get('categoryId') ?? '').trim();
-  const rawType = (searchParams.get('type') ?? '').trim();
-  const rawQuery = (searchParams.get('q') ?? '').trim().slice(0, 200);
 
   let month: string | null = null;
   if (rawMonth) {
@@ -123,7 +130,7 @@ export async function GET(request: NextRequest) {
   }
 
   const userId = user.id;
-  const currencyCode = profile?.currency_code?.trim() || DEFAULT_CURRENCY;
+  const currencyCode = resolveSafeCurrencyCode(profile?.currency_code);
   const timeZone = resolveSafeTimeZone(profile?.timezone);
 
   const filters: TransactionFilters = {
@@ -223,6 +230,42 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  const exportedRows = txResult.data ?? [];
+  const transferGroupIds = Array.from(
+    new Set(
+      exportedRows
+        .map((tx) => tx.transfer_group_id)
+        .filter((id): id is string => typeof id === 'string')
+    )
+  );
+
+  const allTransferLegs: TransferLegRef[] = [];
+  for (
+    let i = 0;
+    i < transferGroupIds.length;
+    i += TRANSFER_GROUP_CHUNK_SIZE
+  ) {
+    const chunk = transferGroupIds.slice(i, i + TRANSFER_GROUP_CHUNK_SIZE);
+    const { data: legChunk, error: legError } = await supabase
+      .from('transactions')
+      .select('id, account_id, transfer_group_id')
+      .eq('user_id', user.id)
+      .in('transfer_group_id', chunk);
+
+    if (legError) {
+      return NextResponse.json(
+        { error: 'Failed to export transactions.' },
+        { status: 500, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+
+    if (legChunk) {
+      allTransferLegs.push(...legChunk);
+    }
+  }
+
+  const transferLegsByGroup = buildTransferLegsByGroup(allTransferLegs);
+
   const walletNameById = new Map<string, string>(
     (accountsResult.data ?? []).map((wallet) => [wallet.id, wallet.name])
   );
@@ -235,6 +278,7 @@ export async function GET(request: NextRequest) {
     'Type',
     'Direction',
     'Wallet',
+    'Counterpart Wallet',
     'Category',
     'Amount',
     'Currency',
@@ -242,17 +286,17 @@ export async function GET(request: NextRequest) {
     'Note',
   ]);
 
-  const dataRows = (txResult.data ?? []).map((tx) => {
-    const isTransfer =
-      tx.transfer_group_id !== null || tx.type === 'transfer';
+  const dataRows = exportedRows.map((tx) => {
+    const isTransfer = tx.transfer_group_id !== null;
     const displayType = isTransfer ? 'transfer' : tx.type;
-    const direction =
-      tx.type === 'income'
-        ? 'inflow'
-        : tx.type === 'expense'
-          ? 'outflow'
-          : 'transfer';
+    const direction = tx.type === 'income' ? 'inflow' : 'outflow';
     const walletName = walletNameById.get(tx.account_id) ?? 'Unknown wallet';
+    const peer = isTransfer
+      ? findTransferCounterpart(tx, transferLegsByGroup)
+      : null;
+    const counterpartWalletName = peer
+      ? (walletNameById.get(peer.account_id) ?? 'Unknown wallet')
+      : '';
     const categoryName = isTransfer
       ? 'Transfer'
       : tx.category_id
@@ -269,6 +313,7 @@ export async function GET(request: NextRequest) {
       displayType,
       direction,
       walletName,
+      counterpartWalletName,
       categoryName,
       formatMinorDecimal(tx.amount_minor),
       currencyCode,
