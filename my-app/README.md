@@ -30,7 +30,7 @@ npm run build      # Build production bundle
 
 ## Database Migrations & RLS Security Audit
 
-SQL migrations live in `supabase/migrations/` (`0001` through `0005`, including idempotent preset category seeding, immutable category types, archived wallet balance RPC, and atomic transfer updates).
+SQL migrations live in `supabase/migrations/` (`0001` through `0006`, including idempotent preset category seeding, immutable category types, case-insensitive & preset-conflict uniqueness guards, custom category usage counts RPC, archived wallet balance RPC, and atomic transfer updates).
 
 To verify two-user Row-Level Security isolation and RPC invariants against a PostgreSQL / Supabase database (runs inside a single rolled-back transaction — safe to re-run):
 

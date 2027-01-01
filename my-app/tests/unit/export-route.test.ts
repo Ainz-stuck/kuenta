@@ -57,9 +57,15 @@ function createExportSupabase(opts: {
     account_id: string;
     transfer_group_id: string | null;
   }>;
+  counterpartLegsHandler?: (chunk: string[]) => Array<{
+    id: string;
+    account_id: string;
+    transfer_group_id: string | null;
+  }>;
 }) {
   let mainTxCall = 0;
   const txOpsHistory: Array<Array<[string, ...unknown[]]>> = [];
+  const counterpartInChunks: string[][] = [];
 
   const client = {
     auth: {
@@ -139,8 +145,14 @@ function createExportSupabase(opts: {
         }
         if (table === 'transactions') {
           // Counterpart legs batch query uses `.in('transfer_group_id', chunk)` without `.limit()`
+          const inOp = ops.find(([op]) => op === 'in');
+          const chunk = Array.isArray(inOp?.[2]) ? (inOp[2] as string[]) : [];
+          counterpartInChunks.push(chunk);
+          const data = opts.counterpartLegsHandler
+            ? opts.counterpartLegsHandler(chunk)
+            : (opts.counterpartLegs ?? []);
           return Promise.resolve({
-            data: opts.counterpartLegs ?? [],
+            data,
             error: null,
           }).then(resolve, reject);
         }
@@ -151,7 +163,7 @@ function createExportSupabase(opts: {
     }),
   };
 
-  return { client, txOpsHistory };
+  return { client, txOpsHistory, counterpartInChunks };
 }
 
 beforeEach(() => {
@@ -312,5 +324,129 @@ describe('GET /api/transactions/export', () => {
     const expenseCells = lines[2].split(',');
     expect(expenseCells[counterpartIdx]).toBe('');
     expect(lines[2]).toContain("'+cmd|calc");
+  });
+
+  it('makes zero extra transfer_group_id queries when both transfer legs are already in exportedRows', async () => {
+    const legOut = makeTx(1, {
+      id: '10000000-0000-4000-8000-000000000001',
+      account_id: WALLET_CASH,
+      category_id: null,
+      type: 'expense',
+      amount_minor: 50000,
+      transfer_group_id: GROUP_1,
+      note: 'Cash to GCash',
+    });
+    const legIn = makeTx(2, {
+      id: '10000000-0000-4000-8000-000000000002',
+      account_id: WALLET_GCASH,
+      category_id: null,
+      type: 'income',
+      amount_minor: 50000,
+      transfer_group_id: GROUP_1,
+      note: 'Cash to GCash',
+    });
+
+    const { client, counterpartInChunks } = createExportSupabase({
+      txBatchHandler: (callIndex) =>
+        callIndex === 0
+          ? { data: [legOut, legIn], error: null }
+          : { data: [], error: null },
+    });
+    mockCreateClient.mockResolvedValueOnce(client);
+
+    const res = await GET(
+      new NextRequest('http://localhost:3000/api/transactions/export')
+    );
+
+    expect(res.status).toBe(200);
+    expect(counterpartInChunks).toEqual([]);
+
+    const lines = (await res.text()).trim().split('\r\n');
+    const headers = lines[0].split(',');
+    const counterpartIdx = headers.indexOf('Counterpart Wallet');
+    expect(lines[1].split(',')[counterpartIdx]).toBe('GCash');
+    expect(lines[2].split(',')[counterpartIdx]).toBe('Cash');
+  });
+
+  it('chunks missing transfer_group_id lookups into batches of at most 100 IDs for filtered exports', async () => {
+    const missingCount = 125;
+    const singleLegRows = Array.from({ length: missingCount }, (_, i) => {
+      const suffix = String(i + 1).padStart(12, '0');
+      return makeTx(i + 1, {
+        id: `11111111-0000-4000-8000-${suffix}`,
+        account_id: WALLET_CASH,
+        category_id: null,
+        type: 'expense',
+        transfer_group_id: `22222222-0000-4000-8000-${suffix}`,
+      });
+    });
+
+    const { client, counterpartInChunks } = createExportSupabase({
+      txBatchHandler: (callIndex) =>
+        callIndex === 0
+          ? { data: singleLegRows, error: null }
+          : { data: [], error: null },
+      counterpartLegsHandler: (chunk) =>
+        chunk.map((groupId) => ({
+          id: `99999999-${groupId.slice(9)}`,
+          account_id: WALLET_GCASH,
+          transfer_group_id: groupId,
+        })),
+    });
+    mockCreateClient.mockResolvedValueOnce(client);
+
+    const res = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/transactions/export?accountId=${WALLET_CASH}`
+      )
+    );
+
+    expect(res.status).toBe(200);
+    expect(counterpartInChunks.map((c) => c.length)).toEqual([100, 25]);
+
+    const lines = (await res.text()).trim().split('\r\n');
+    expect(lines.length).toBe(1 + missingCount);
+    const headers = lines[0].split(',');
+    const counterpartIdx = headers.indexOf('Counterpart Wallet');
+    expect(lines[1].split(',')[counterpartIdx]).toBe('GCash');
+    expect(lines[125].split(',')[counterpartIdx]).toBe('GCash');
+  });
+
+  it('supports ?year=YYYY filtering with timezone bounds, filename suffix, and 400 on invalid year', async () => {
+    const invalidMock = createExportSupabase({});
+    mockCreateClient.mockResolvedValueOnce(invalidMock.client);
+
+    const badRes = await GET(
+      new NextRequest('http://localhost:3000/api/transactions/export?year=25')
+    );
+    expect(badRes.status).toBe(400);
+
+    const { client, txOpsHistory } = createExportSupabase({
+      profile: { currency_code: 'PHP', timezone: 'Asia/Manila' },
+      txBatchHandler: (callIndex) =>
+        callIndex === 0
+          ? { data: [makeTx(1, { occurred_at: '2025-06-15T04:00:00.000Z' })], error: null }
+          : { data: [], error: null },
+    });
+    mockCreateClient.mockResolvedValueOnce(client);
+
+    const res = await GET(
+      new NextRequest('http://localhost:3000/api/transactions/export?year=2025')
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-disposition')).toContain(
+      'kuenta-transactions-2025.csv'
+    );
+    expect(txOpsHistory[0]).toContainEqual([
+      'gte',
+      'occurred_at',
+      '2024-12-31T16:00:00.000Z',
+    ]);
+    expect(txOpsHistory[0]).toContainEqual([
+      'lt',
+      'occurred_at',
+      '2025-12-31T16:00:00.000Z',
+    ]);
   });
 });

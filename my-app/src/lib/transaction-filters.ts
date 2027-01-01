@@ -1,8 +1,15 @@
-import { escapeIlikePattern, getMonthBoundsUtcIso } from '@/src/lib/dates';
+import {
+  escapeIlikePattern,
+  getMonthBoundsUtcIso,
+  zonedMonthStartToUtcIso,
+} from '@/src/lib/dates';
 import type { TransactionType } from '@/src/types/database.types';
+
+const YEAR_KEY_REGEX = /^\d{4}$/;
 
 export interface TransactionFilters {
   month?: string;
+  year?: string;
   accountId?: string;
   categoryId?: string;
   type?: TransactionType;
@@ -27,6 +34,11 @@ export function applyTransactionFilters<
 
   if (filters.month) {
     const { startIso, endIso } = getMonthBoundsUtcIso(filters.month, timeZone);
+    query = query.gte('occurred_at', startIso).lt('occurred_at', endIso);
+  } else if (filters.year && YEAR_KEY_REGEX.test(filters.year)) {
+    const yearNum = Number.parseInt(filters.year, 10);
+    const startIso = zonedMonthStartToUtcIso(yearNum, 1, timeZone);
+    const endIso = zonedMonthStartToUtcIso(yearNum + 1, 1, timeZone);
     query = query.gte('occurred_at', startIso).lt('occurred_at', endIso);
   }
 

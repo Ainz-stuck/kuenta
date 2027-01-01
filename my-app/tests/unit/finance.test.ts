@@ -55,11 +55,16 @@ import {
   resolveTransferTitle,
 } from '@/src/lib/transfer-helpers';
 import {
+  buildSelectableWallets,
+  pickAlternativeWalletId,
+} from '@/src/lib/wallet-select-helpers';
+import {
   createAccountSchema,
   createCategorySchema,
   createTransactionSchema,
   createTransferSchema,
   monthSchema,
+  renameAccountSchema,
   toFieldErrors,
   updateCategorySchema,
   updateProfileSchema,
@@ -271,9 +276,27 @@ describe('finance.ts Zod schemas', () => {
       }).success
     ).toBe(false);
 
-    expect(
-      createAccountSchema.safeParse({ name: '   ', type: 'cash' }).success
-    ).toBe(false);
+    const blankCreate = createAccountSchema.safeParse({
+      name: '   ',
+      type: 'cash',
+    });
+    expect(blankCreate.success).toBe(false);
+    if (!blankCreate.success) {
+      expect(blankCreate.error.issues[0]?.message).toBe(
+        'Wallet name is required'
+      );
+    }
+
+    const blankRename = renameAccountSchema.safeParse({
+      id: UUID_A,
+      name: '   ',
+    });
+    expect(blankRename.success).toBe(false);
+    if (!blankRename.success) {
+      expect(blankRename.error.issues[0]?.message).toBe(
+        'Wallet name is required'
+      );
+    }
     expect(
       createAccountSchema.safeParse({ name: 'Crypto', type: 'crypto' }).success
     ).toBe(false);
@@ -857,7 +880,111 @@ describe('db-errors.ts mapDbError', () => {
     expect(rpcMsg.toLowerCase()).toContain('wallet');
     expect(rpcMsg.toLowerCase()).not.toContain('caller');
 
+    const presetConflictMsg = mapDbError(
+      {
+        code: '22023',
+        message: 'Category name conflicts with a built-in preset category',
+      },
+      'Fallback'
+    );
+    expect(presetConflictMsg).toBe('A category with that name already exists');
+
     expect(spy).toHaveBeenCalled();
+  });
+});
+
+describe('wallet-select-helpers.ts', () => {
+  const activeWallets = [
+    { id: UUID_A, name: 'Cash', type: 'cash' as const, balance_minor: 50000 },
+    { id: UUID_B, name: 'GCash', type: 'e_wallet' as const, balance_minor: 120000 },
+  ];
+  const ARCHIVED_ID = '77777777-7777-4777-8777-777777777777';
+
+  it('returns active wallets unchanged in create mode', () => {
+    const res = buildSelectableWallets(activeWallets, false);
+    expect(res.transactionWallets.map((w) => w.id)).toEqual([UUID_A, UUID_B]);
+    expect(res.fromWallets.map((w) => w.id)).toEqual([UUID_A, UUID_B]);
+    expect(res.toWallets.map((w) => w.id)).toEqual([UUID_A, UUID_B]);
+    expect(res.transactionWallets.every((w) => !w.isArchived)).toBe(true);
+  });
+
+  it('prepends archived wallet only to transactionWallets when editing an archived-wallet transaction', () => {
+    const res = buildSelectableWallets(activeWallets, true, {
+      kind: 'transaction',
+      account_id: ARCHIVED_ID,
+      account_name: 'Old BDO',
+      account_type: 'bank',
+    });
+
+    expect(res.transactionWallets[0]).toEqual({
+      id: ARCHIVED_ID,
+      name: 'Old BDO',
+      type: 'bank',
+      balance_minor: null,
+      isArchived: true,
+    });
+    expect(res.transactionWallets.map((w) => w.id)).toEqual([
+      ARCHIVED_ID,
+      UUID_A,
+      UUID_B,
+    ]);
+    expect(res.fromWallets.map((w) => w.id)).toEqual([UUID_A, UUID_B]);
+    expect(res.toWallets.map((w) => w.id)).toEqual([UUID_A, UUID_B]);
+  });
+
+  it('isolates an archived transfer source wallet to fromWallets without leaking it into toWallets', () => {
+    const res = buildSelectableWallets(activeWallets, true, {
+      kind: 'transfer',
+      from_account_id: ARCHIVED_ID,
+      from_account_name: 'Closed Maya',
+      from_account_type: 'e_wallet',
+      to_account_id: UUID_B,
+      to_account_name: 'GCash',
+      to_account_type: 'e_wallet',
+    });
+
+    expect(res.fromWallets.map((w) => w.id)).toEqual([
+      ARCHIVED_ID,
+      UUID_A,
+      UUID_B,
+    ]);
+    expect(res.fromWallets[0]?.isArchived).toBe(true);
+    expect(res.toWallets.map((w) => w.id)).toEqual([UUID_A, UUID_B]);
+    expect(res.toWallets.some((w) => w.id === ARCHIVED_ID)).toBe(false);
+  });
+
+  it('pickAlternativeWalletId prefers active non-excluded wallets before archived ones', () => {
+    const res = buildSelectableWallets(activeWallets, true, {
+      kind: 'transfer',
+      from_account_id: ARCHIVED_ID,
+      from_account_name: 'Closed Maya',
+      to_account_id: UUID_B,
+    });
+
+    expect(pickAlternativeWalletId(res.fromWallets, UUID_A)).toBe(UUID_B);
+    expect(pickAlternativeWalletId(res.fromWallets, ARCHIVED_ID)).toBe(UUID_A);
+    expect(
+      pickAlternativeWalletId(
+        [
+          {
+            id: ARCHIVED_ID,
+            name: 'Closed Maya',
+            type: 'e_wallet',
+            balance_minor: null,
+            isArchived: true,
+          },
+          {
+            id: UUID_A,
+            name: 'Cash',
+            type: 'cash',
+            balance_minor: 50000,
+            isArchived: false,
+          },
+        ],
+        UUID_A
+      )
+    ).toBe(ARCHIVED_ID);
+    expect(pickAlternativeWalletId([], UUID_A)).toBeUndefined();
   });
 });
 
@@ -956,6 +1083,32 @@ describe('transaction-filters.ts query builders', () => {
       filters: {},
     });
     expect(emptyRec.calls).toEqual([['eq', 'user_id', UUID_A]]);
+  });
+
+  it('applies timezone-aware year bounds when month is unset and gives month precedence over year', () => {
+    const yearRec = createQueryRecorder();
+    applyTransactionFilters(yearRec.query, {
+      userId: UUID_A,
+      timeZone: 'Asia/Manila',
+      filters: { year: '2025' },
+    });
+    expect(yearRec.calls).toEqual([
+      ['eq', 'user_id', UUID_A],
+      ['gte', 'occurred_at', '2024-12-31T16:00:00.000Z'],
+      ['lt', 'occurred_at', '2025-12-31T16:00:00.000Z'],
+    ]);
+
+    const monthOverYearRec = createQueryRecorder();
+    applyTransactionFilters(monthOverYearRec.query, {
+      userId: UUID_A,
+      timeZone: 'Asia/Manila',
+      filters: { month: '2026-04', year: '2025' },
+    });
+    expect(monthOverYearRec.calls).toEqual([
+      ['eq', 'user_id', UUID_A],
+      ['gte', 'occurred_at', '2026-03-31T16:00:00.000Z'],
+      ['lt', 'occurred_at', '2026-04-30T16:00:00.000Z'],
+    ]);
   });
 
   it('chains deterministic 3-column DESC sort and builds PostgREST keyset cursor OR clause', () => {

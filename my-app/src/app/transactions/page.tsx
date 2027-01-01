@@ -81,6 +81,7 @@ function firstParam(value: string | string[] | undefined): string {
 
 function buildFilterQueryString(params: {
   month?: string;
+  year?: string;
   accountId?: string;
   categoryId?: string;
   type?: string;
@@ -88,7 +89,11 @@ function buildFilterQueryString(params: {
   page?: number;
 }): string {
   const qs = new URLSearchParams();
-  if (params.month) qs.set('month', params.month);
+  if (params.month) {
+    qs.set('month', params.month);
+  } else if (params.year) {
+    qs.set('year', params.year);
+  }
   if (params.accountId) qs.set('accountId', params.accountId);
   if (params.categoryId) qs.set('categoryId', params.categoryId);
   if (params.type) qs.set('type', params.type);
@@ -174,20 +179,6 @@ async function LedgerWorkspace({
   const rawMonthNum = firstParam(raw.monthNum);
   const rawYear = firstParam(raw.year);
 
-  let month = '';
-  if (rawMonth) {
-    const parsedMonth = monthSchema.safeParse(rawMonth);
-    if (parsedMonth.success) {
-      month = parsedMonth.data;
-    }
-  } else if (MONTH_NUM_REGEX.test(rawMonthNum) && YEAR_REGEX.test(rawYear)) {
-    const combined = `${rawYear}-${rawMonthNum}`;
-    const parsedCombined = monthSchema.safeParse(combined);
-    if (parsedCombined.success) {
-      month = parsedCombined.data;
-    }
-  }
-
   const rawAccountId = firstParam(raw.accountId) || firstParam(raw.wallet);
   const parsedAccountId = rawAccountId
     ? uuidSchema.safeParse(rawAccountId)
@@ -238,6 +229,33 @@ async function LedgerWorkspace({
 
   const currencyCode = resolveSafeCurrencyCode(profileRes.data?.currency_code);
   const timeZone = resolveSafeTimeZone(profileRes.data?.timezone);
+  const currentYear = Number.parseInt(
+    getCurrentMonthInTimeZone(timeZone).slice(0, 4),
+    10
+  );
+
+  let month = '';
+  let year = '';
+  if (rawMonth) {
+    const parsedMonth = monthSchema.safeParse(rawMonth);
+    if (parsedMonth.success) {
+      month = parsedMonth.data;
+    }
+  } else if (MONTH_NUM_REGEX.test(rawMonthNum) && YEAR_REGEX.test(rawYear)) {
+    const combined = `${rawYear}-${rawMonthNum}`;
+    const parsedCombined = monthSchema.safeParse(combined);
+    if (parsedCombined.success) {
+      month = parsedCombined.data;
+    }
+  } else if (MONTH_NUM_REGEX.test(rawMonthNum)) {
+    const combined = `${currentYear}-${rawMonthNum}`;
+    const parsedCombined = monthSchema.safeParse(combined);
+    if (parsedCombined.success) {
+      month = parsedCombined.data;
+    }
+  } else if (YEAR_REGEX.test(rawYear)) {
+    year = rawYear;
+  }
 
   const activeWallets: Pick<
     AccountBalanceRow,
@@ -279,6 +297,7 @@ async function LedgerWorkspace({
 
   const activeFilters: TransactionFilters = {
     month: month || undefined,
+    year: !month && year ? year : undefined,
     accountId: accountId || undefined,
     categoryId: categoryId || undefined,
     type: typeFilter || undefined,
@@ -333,36 +352,53 @@ async function LedgerWorkspace({
     );
   }
 
-  const queryError =
-    profileRes.error?.message ??
-    activeWalletsRes.error?.message ??
-    archivedWalletsRes.error?.message ??
-    categoriesRes.error?.message ??
-    txRes.error?.message ??
-    null;
+  const failedSections: string[] = [];
+  if (profileRes.error) {
+    console.error('[transactions] Profile preferences:', profileRes.error);
+    failedSections.push('Profile preferences');
+  }
+  if (activeWalletsRes.error || archivedWalletsRes.error) {
+    console.error(
+      '[transactions] Wallets:',
+      activeWalletsRes.error ?? archivedWalletsRes.error
+    );
+    failedSections.push('Wallets');
+  }
+  if (categoriesRes.error) {
+    console.error('[transactions] Categories:', categoriesRes.error);
+    failedSections.push('Categories');
+  }
+  if (txRes.error) {
+    console.error('[transactions] Ledger entries:', txRes.error);
+    failedSections.push('Ledger entries');
+  }
 
-  // Resolve counterpart wallet IDs and names for atomic transfers shown on this page
-  const transferGroupIds = Array.from(
-    new Set(
-      rawRows
-        .map((row) => row.transfer_group_id)
-        .filter((id): id is string => typeof id === 'string')
-    )
-  );
+  // First index transfer legs already in rawRows; fetch only groups missing their counterpart leg
+  const transferLegsByGroup = buildTransferLegsByGroup(rawRows);
+  const missingTransferGroupIds = Array.from(transferLegsByGroup.entries())
+    .filter(([, legs]) => legs.length < 2)
+    .map(([groupId]) => groupId);
 
-  let transferLegsByGroup = new Map<
-    string,
-    Array<{ id: string; account_id: string }>
-  >();
-
-  if (transferGroupIds.length > 0 && !txRes.error) {
-    const { data: transferLegs } = await supabase
+  if (missingTransferGroupIds.length > 0 && !txRes.error) {
+    const { data: extraTransferLegs, error: transferLegsError } = await supabase
       .from('transactions')
       .select('id, account_id, transfer_group_id')
       .eq('user_id', userId)
-      .in('transfer_group_id', transferGroupIds);
+      .in('transfer_group_id', missingTransferGroupIds);
 
-    transferLegsByGroup = buildTransferLegsByGroup(transferLegs ?? []);
+    if (transferLegsError) {
+      console.error('[transactions] Transfer details:', transferLegsError);
+      failedSections.push('Transfer details');
+    } else {
+      for (const leg of extraTransferLegs ?? []) {
+        if (!leg.transfer_group_id) continue;
+        const existing = transferLegsByGroup.get(leg.transfer_group_id) ?? [];
+        if (!existing.some((item) => item.id === leg.id)) {
+          existing.push({ id: leg.id, account_id: leg.account_id });
+          transferLegsByGroup.set(leg.transfer_group_id, existing);
+        }
+      }
+    }
   }
 
   const ledgerItems: LedgerTransactionItem[] = rawRows.map((row) => {
@@ -414,7 +450,7 @@ async function LedgerWorkspace({
   });
 
   const hasActiveFilters = Boolean(
-    month || accountId || categoryId || typeFilter || q
+    month || year || accountId || categoryId || typeFilter || q
   );
   const exportHref = `/api/transactions/export${buildFilterQueryString(activeFilters)}`;
   const currentHref = `/transactions${buildFilterQueryString({
@@ -428,18 +464,13 @@ async function LedgerWorkspace({
   const showingStart = totalCount === 0 ? 0 : rangeFrom + 1;
   const showingEnd = Math.min(rangeFrom + ledgerItems.length, totalCount);
 
-  const currentYear = Number.parseInt(
-    getCurrentMonthInTimeZone(timeZone).slice(0, 4),
-    10
-  );
   const selectedMonthNum = month ? month.slice(5, 7) : '';
-  const selectedYearNum = month
-    ? Number.parseInt(month.slice(0, 4), 10)
-    : YEAR_REGEX.test(rawYear)
-      ? Number.parseInt(rawYear, 10)
-      : currentYear;
-  const minYear = Math.min(2020, currentYear - 5, selectedYearNum);
-  const maxYear = Math.max(currentYear + 2, selectedYearNum);
+  const selectedYearValue = month ? month.slice(0, 4) : year;
+  const parsedSelectedYear = selectedYearValue
+    ? Number.parseInt(selectedYearValue, 10)
+    : currentYear;
+  const minYear = Math.min(2020, currentYear - 5, parsedSelectedYear);
+  const maxYear = Math.max(currentYear + 2, parsedSelectedYear);
   const yearOptions = Array.from(
     { length: maxYear - minYear + 1 },
     (_, idx) => String(maxYear - idx)
@@ -471,7 +502,9 @@ async function LedgerWorkspace({
               <p>
                 {month
                   ? `${formatMonthDisplay(month, 'long')} · `
-                  : 'All periods · '}
+                  : year
+                    ? `${year} · `
+                    : 'All periods · '}
                 {txRes.error
                   ? 'Unavailable'
                   : totalCount === 1
@@ -542,10 +575,11 @@ async function LedgerWorkspace({
                 <select
                   id="filter-year"
                   name="year"
-                  defaultValue={String(selectedYearNum)}
+                  defaultValue={selectedYearValue}
                   aria-label="Filter by year"
                   className="block h-9 w-full min-w-0 rounded-sm border border-zinc-300 bg-white px-2 py-1.5 text-base tabular-nums text-zinc-950 sm:text-sm focus:border-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
                 >
+                  <option value="">All years</option>
                   {yearOptions.map((yr) => (
                     <option key={yr} value={yr}>
                       {yr}
@@ -661,7 +695,7 @@ async function LedgerWorkspace({
           </div>
         </form>
 
-        {queryError && (
+        {failedSections.length > 0 && (
           <div
             role="alert"
             className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-sm border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900"
@@ -681,10 +715,18 @@ async function LedgerWorkspace({
                 <path d="M12 8v4" />
                 <path d="M12 16h.01" />
               </svg>
-              <span className="break-words">
-                Unable to load ledger entries ({queryError}). Check your
-                connection and retry.
-              </span>
+              <div className="min-w-0">
+                <p className="font-medium">
+                  Some ledger data could not be loaded. Check your connection
+                  and retry.
+                </p>
+                <p className="mt-0.5 text-xs text-red-800">
+                  Affected sections: {failedSections.join(' · ')}
+                  {failedSections.includes('Transfer details')
+                    ? ' (transfer counterpart names and editing are temporarily unavailable)'
+                    : ''}
+                </p>
+              </div>
             </div>
             <Link
               href={currentHref}

@@ -22,6 +22,7 @@ import {
   formatLedgerShortDate,
   formatMonthDisplay,
   getCurrentMonthInTimeZone,
+  getMonthBoundsUtcIso,
   resolveSafeTimeZone,
   shiftMonth,
 } from '@/src/lib/dates';
@@ -185,7 +186,6 @@ async function DashboardContent({
     walletsResult,
     archivedWalletsResult,
     categoriesResult,
-    recentTxResult,
     prefetchedBudgetsResult,
     prefetchedCashflowResult,
     prefetchedCategorySpendResult,
@@ -199,17 +199,8 @@ async function DashboardContent({
     supabase.rpc('get_archived_account_balances'),
     supabase
       .from('categories')
-      .select('id, name, type, color, icon')
+      .select('id, name, type, color')
       .order('name', { ascending: true }),
-    supabase
-      .from('transactions')
-      .select(
-        'id, account_id, category_id, type, amount_minor, occurred_at, transfer_group_id, note'
-      )
-      .order('occurred_at', { ascending: false })
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: false })
-      .limit(5),
     validMonthParam
       ? supabase.rpc('get_monthly_budget_summary', { p_month: validMonthParam })
       : Promise.resolve(null),
@@ -229,8 +220,27 @@ async function DashboardContent({
   );
   const timeZone = resolveSafeTimeZone(profileResult.data?.timezone);
   const selectedMonth = validMonthParam ?? getCurrentMonthInTimeZone(timeZone);
+  const { startIso: monthStartIso, endIso: monthEndIso } =
+    getMonthBoundsUtcIso(selectedMonth, timeZone);
 
-  const [budgetsResult, cashflowSeriesResult, categorySpendResult] =
+  const recentTxQuery = supabase
+    .from('transactions')
+    .select(
+      'id, account_id, category_id, type, amount_minor, occurred_at, transfer_group_id, note'
+    )
+    .gte('occurred_at', monthStartIso)
+    .lt('occurred_at', monthEndIso)
+    .order('occurred_at', { ascending: false })
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(5);
+
+  const [
+    budgetsResult,
+    cashflowSeriesResult,
+    categorySpendResult,
+    recentTxResult,
+  ] =
     prefetchedBudgetsResult &&
     prefetchedCashflowResult &&
     prefetchedCategorySpendResult
@@ -238,6 +248,7 @@ async function DashboardContent({
           prefetchedBudgetsResult,
           prefetchedCashflowResult,
           prefetchedCategorySpendResult,
+          await recentTxQuery,
         ]
       : await Promise.all([
           supabase.rpc('get_monthly_budget_summary', {
@@ -250,6 +261,7 @@ async function DashboardContent({
           supabase.rpc('get_monthly_category_spend', {
             p_month: selectedMonth,
           }),
+          recentTxQuery,
         ]);
 
   const selectedMonthLabel = formatMonthDisplay(selectedMonth, 'long');
@@ -263,32 +275,36 @@ async function DashboardContent({
 
   const queryErrors: string[] = [];
   if (profileResult.error) {
-    queryErrors.push(`Profile preferences: ${profileResult.error.message}`);
+    console.error('[dashboard] Profile preferences:', profileResult.error);
+    queryErrors.push('Profile preferences');
   }
   if (walletsResult.error) {
-    queryErrors.push(`Wallets: ${walletsResult.error.message}`);
+    console.error('[dashboard] Wallets:', walletsResult.error);
+    queryErrors.push('Wallets');
   }
   if (archivedWalletsResult.error) {
-    queryErrors.push(
-      `Archived wallets: ${archivedWalletsResult.error.message}`
-    );
+    console.error('[dashboard] Archived wallets:', archivedWalletsResult.error);
+    queryErrors.push('Archived wallets');
   }
   if (budgetsResult.error) {
-    queryErrors.push(`Monthly budgets: ${budgetsResult.error.message}`);
+    console.error('[dashboard] Monthly budgets:', budgetsResult.error);
+    queryErrors.push('Monthly budgets');
   }
   if (categoriesResult.error) {
-    queryErrors.push(`Categories: ${categoriesResult.error.message}`);
+    console.error('[dashboard] Categories:', categoriesResult.error);
+    queryErrors.push('Categories');
   }
   if (cashflowSeriesResult.error) {
-    queryErrors.push(
-      `Cashflow analytics: ${cashflowSeriesResult.error.message}`
-    );
+    console.error('[dashboard] Cashflow analytics:', cashflowSeriesResult.error);
+    queryErrors.push('Cashflow analytics');
   }
   if (categorySpendResult.error) {
-    queryErrors.push(`Category spend: ${categorySpendResult.error.message}`);
+    console.error('[dashboard] Category spend:', categorySpendResult.error);
+    queryErrors.push('Category spend');
   }
   if (recentTxResult.error) {
-    queryErrors.push(`Recent ledger: ${recentTxResult.error.message}`);
+    console.error('[dashboard] Recent ledger:', recentTxResult.error);
+    queryErrors.push('Recent ledger');
   }
 
   const wallets: AccountBalanceRow[] = walletsResult.data ?? [];
@@ -296,7 +312,7 @@ async function DashboardContent({
   const budgets: MonthlyBudgetSummaryRow[] = budgetsResult.data ?? [];
   const categories = (categoriesResult.data ?? []) as Pick<
     CategoryRow,
-    'id' | 'name' | 'type' | 'color' | 'icon'
+    'id' | 'name' | 'type' | 'color'
   >[];
   const recentTransactions = recentTxResult.data ?? [];
 
@@ -306,50 +322,30 @@ async function DashboardContent({
     ...archivedWallets.map((w): [string, string] => [w.id, w.name]),
   ]);
 
-  const transferGroupIds = Array.from(
-    new Set(
-      recentTransactions
-        .map((tx) => tx.transfer_group_id)
-        .filter((id): id is string => typeof id === 'string')
-    )
-  );
+  const transferLegsByGroup = buildTransferLegsByGroup(recentTransactions);
+  const missingTransferGroupIds = Array.from(transferLegsByGroup.entries())
+    .filter(([, legs]) => legs.length < 2)
+    .map(([groupId]) => groupId);
 
-  let transferLegsByGroup = new Map<
-    string,
-    Array<{ id: string; account_id: string }>
-  >();
-
-  if (transferGroupIds.length > 0 && !recentTxResult.error) {
-    const { data: transferLegs } = await supabase
+  if (missingTransferGroupIds.length > 0 && !recentTxResult.error) {
+    const { data: extraTransferLegs, error: transferLegsError } = await supabase
       .from('transactions')
       .select('id, account_id, transfer_group_id')
       .eq('user_id', userId)
-      .in('transfer_group_id', transferGroupIds);
+      .in('transfer_group_id', missingTransferGroupIds);
 
-    transferLegsByGroup = buildTransferLegsByGroup(transferLegs ?? []);
-  }
-
-  const referencedWalletIds = new Set<string>(
-    recentTransactions.map((tx) => tx.account_id)
-  );
-  for (const legs of transferLegsByGroup.values()) {
-    for (const leg of legs) {
-      referencedWalletIds.add(leg.account_id);
-    }
-  }
-
-  const missingWalletIds = Array.from(referencedWalletIds).filter(
-    (accountId) => !walletNameById.has(accountId)
-  );
-
-  if (!walletsResult.error && missingWalletIds.length > 0) {
-    const { data: extraWallets } = await supabase
-      .from('accounts')
-      .select('id, name')
-      .in('id', missingWalletIds);
-
-    for (const extra of extraWallets ?? []) {
-      walletNameById.set(extra.id, extra.name);
+    if (transferLegsError) {
+      console.error('[dashboard] Transfer details:', transferLegsError);
+      queryErrors.push('Transfer details');
+    } else {
+      for (const leg of extraTransferLegs ?? []) {
+        if (!leg.transfer_group_id) continue;
+        const existing = transferLegsByGroup.get(leg.transfer_group_id) ?? [];
+        if (!existing.some((item) => item.id === leg.id)) {
+          existing.push({ id: leg.id, account_id: leg.account_id });
+          transferLegsByGroup.set(leg.transfer_group_id, existing);
+        }
+      }
     }
   }
 
@@ -479,7 +475,7 @@ async function DashboardContent({
                 Some dashboard figures could not be loaded.
               </p>
               <p className="mt-0.5 text-xs text-red-800">
-                {queryErrors.join(' · ')}
+                Affected sections: {queryErrors.join(' · ')}
               </p>
             </div>
             <Link
@@ -784,7 +780,7 @@ async function DashboardContent({
           ) : recentTransactions.length === 0 ? (
             <EmptyState
               compact
-              title="No transactions logged yet"
+              title={`No transactions logged for ${selectedMonthLabel}`}
               description="Use Quick add in the top bar to record an expense, income, or wallet-to-wallet transfer."
             />
           ) : (

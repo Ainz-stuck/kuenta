@@ -25,9 +25,10 @@ import {
 import type { TransactionType } from '@/src/types/database.types';
 
 const uuidSchema = z.uuid();
+const YEAR_KEY_REGEX = /^\d{4}$/;
 const EXPORT_BATCH_SIZE = 1000;
 const MAX_EXPORT_ROWS = 50_000;
-const TRANSFER_GROUP_CHUNK_SIZE = 500;
+const TRANSFER_GROUP_CHUNK_SIZE = 100;
 
 interface ExportTransactionRow {
   id: string;
@@ -46,6 +47,7 @@ export async function GET(request: NextRequest) {
   // cacheComponents bails out of static prerendering cleanly without env vars.
   const { searchParams } = request.nextUrl;
   const rawMonth = (searchParams.get('month') ?? '').trim();
+  const rawYear = (searchParams.get('year') ?? '').trim();
   const rawAccountId = (
     searchParams.get('accountId') ??
     searchParams.get('wallet') ??
@@ -78,6 +80,17 @@ export async function GET(request: NextRequest) {
       );
     }
     month = parsedMonth.data;
+  }
+
+  let year: string | null = null;
+  if (!month && rawYear) {
+    if (!YEAR_KEY_REGEX.test(rawYear)) {
+      return NextResponse.json(
+        { error: 'Invalid year parameter. Expected YYYY.' },
+        { status: 400, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+    year = rawYear;
   }
 
   let accountId: string | null = null;
@@ -135,6 +148,7 @@ export async function GET(request: NextRequest) {
 
   const filters: TransactionFilters = {
     month: month ?? undefined,
+    year: year ?? undefined,
     accountId: accountId ?? undefined,
     categoryId: categoryId ?? undefined,
     type: typeFilter ?? undefined,
@@ -231,21 +245,31 @@ export async function GET(request: NextRequest) {
   }
 
   const exportedRows = txResult.data ?? [];
-  const transferGroupIds = Array.from(
-    new Set(
-      exportedRows
-        .map((tx) => tx.transfer_group_id)
-        .filter((id): id is string => typeof id === 'string')
-    )
-  );
+  const initialLegsByGroup = buildTransferLegsByGroup(exportedRows);
+  const missingTransferGroupIds = Array.from(initialLegsByGroup.entries())
+    .filter(([, legs]) => legs.length < 2)
+    .map(([groupId]) => groupId);
 
-  const allTransferLegs: TransferLegRef[] = [];
+  const legById = new Map<string, TransferLegRef>();
+  for (const tx of exportedRows) {
+    if (tx.transfer_group_id) {
+      legById.set(tx.id, {
+        id: tx.id,
+        account_id: tx.account_id,
+        transfer_group_id: tx.transfer_group_id,
+      });
+    }
+  }
+
   for (
     let i = 0;
-    i < transferGroupIds.length;
+    i < missingTransferGroupIds.length;
     i += TRANSFER_GROUP_CHUNK_SIZE
   ) {
-    const chunk = transferGroupIds.slice(i, i + TRANSFER_GROUP_CHUNK_SIZE);
+    const chunk = missingTransferGroupIds.slice(
+      i,
+      i + TRANSFER_GROUP_CHUNK_SIZE
+    );
     const { data: legChunk, error: legError } = await supabase
       .from('transactions')
       .select('id, account_id, transfer_group_id')
@@ -259,12 +283,14 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    if (legChunk) {
-      allTransferLegs.push(...legChunk);
+    for (const leg of legChunk ?? []) {
+      legById.set(leg.id, leg);
     }
   }
 
-  const transferLegsByGroup = buildTransferLegsByGroup(allTransferLegs);
+  const transferLegsByGroup = buildTransferLegsByGroup(
+    Array.from(legById.values())
+  );
 
   const walletNameById = new Map<string, string>(
     (accountsResult.data ?? []).map((wallet) => [wallet.id, wallet.name])
@@ -323,7 +349,7 @@ export async function GET(request: NextRequest) {
   });
 
   const csvBody = `${[headerRow, ...dataRows].join('\r\n')}\r\n`;
-  const fileSuffix = month ?? 'all';
+  const fileSuffix = month ?? year ?? 'all';
 
   return new Response(csvBody, {
     status: 200,

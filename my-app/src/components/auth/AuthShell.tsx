@@ -1,29 +1,22 @@
 import React from 'react';
 import Link from 'next/link';
-import { BrandMark } from '@/src/components/ui/FinanceChrome';
+import {
+  BrandMark,
+  WALLET_TYPE_LABELS,
+} from '@/src/components/ui/FinanceChrome';
 import { formatMoney } from '@/src/lib/money';
+import {
+  PREVIEW_CURRENCY,
+  SAMPLE_NET_WORTH_MINOR,
+  SAMPLE_TRANSFER_MINOR,
+  SAMPLE_WALLETS,
+} from '@/src/lib/sample-ledger';
 
 export interface AuthShellProps {
   title: string;
   subtitle: string;
   children: React.ReactNode;
 }
-
-const SAMPLE_SLIP_WALLETS: ReadonlyArray<{
-  name: string;
-  kind: string;
-  amountMinor: number;
-}> = [
-  { name: 'BPI Savings', kind: 'Bank', amountMinor: 6420000 },
-  { name: 'GCash', kind: 'E-Wallet', amountMinor: 1245075 },
-  { name: 'Cash', kind: 'Cash', amountMinor: 485050 },
-  { name: 'Credit Card', kind: 'Credit Card', amountMinor: -832025 },
-];
-
-const SAMPLE_NET_MINOR = SAMPLE_SLIP_WALLETS.reduce(
-  (sum, item) => sum + BigInt(item.amountMinor),
-  BigInt(0)
-);
 
 export function AuthShell({
   title,
@@ -109,14 +102,14 @@ export function AuthShell({
                   Net worth
                 </span>
                 <span className="text-2xl font-semibold tabular-nums tracking-tight text-white">
-                  {formatMoney(SAMPLE_NET_MINOR, 'PHP')}
+                  {formatMoney(SAMPLE_NET_WORTH_MINOR, PREVIEW_CURRENCY)}
                 </span>
               </div>
 
               <ul className="divide-y divide-emerald-200/10 border-y border-emerald-200/15">
-                {SAMPLE_SLIP_WALLETS.map((wallet) => (
+                {SAMPLE_WALLETS.map((wallet) => (
                   <li
-                    key={wallet.name}
+                    key={wallet.id}
                     className="flex items-center justify-between gap-3 py-2.5 text-sm"
                   >
                     <div className="flex min-w-0 items-center gap-2">
@@ -124,17 +117,17 @@ export function AuthShell({
                         {wallet.name}
                       </span>
                       <span className="rounded-xs border border-emerald-200/20 bg-white/[0.05] px-1.5 py-0.5 text-[11px] text-emerald-100/90">
-                        {wallet.kind}
+                        {WALLET_TYPE_LABELS[wallet.type]}
                       </span>
                     </div>
                     <span
                       className={`shrink-0 font-semibold tabular-nums ${
-                        wallet.amountMinor < 0
+                        wallet.balanceMinor < 0
                           ? 'text-red-300'
                           : 'text-emerald-50'
                       }`}
                     >
-                      {formatMoney(wallet.amountMinor, 'PHP')}
+                      {formatMoney(wallet.balanceMinor, PREVIEW_CURRENCY)}
                     </span>
                   </li>
                 ))}
@@ -142,15 +135,13 @@ export function AuthShell({
 
               <div className="mt-4 flex items-center justify-between gap-3 rounded-sm border border-emerald-200/15 bg-white/[0.04] px-3 py-2.5 text-xs">
                 <div className="min-w-0">
-                  <p className="font-medium text-white">
-                    BPI Savings → GCash
-                  </p>
+                  <p className="font-medium text-white">BPI Savings → GCash</p>
                   <p className="mt-0.5 text-emerald-200/75">
                     Atomic transfer · Excluded from budgets
                   </p>
                 </div>
                 <span className="shrink-0 font-semibold tabular-nums text-emerald-100">
-                  {formatMoney(500000, 'PHP')}
+                  {formatMoney(SAMPLE_TRANSFER_MINOR, PREVIEW_CURRENCY)}
                 </span>
               </div>
             </div>

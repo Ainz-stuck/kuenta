@@ -11,7 +11,12 @@ vi.mock('next/cache', () => ({
   revalidatePath: (...args: unknown[]) => mockRevalidatePath(...args),
 }));
 
-import { upsertBudget } from '@/src/actions/budgets';
+import {
+  archiveAccount,
+  createAccount,
+  renameAccount,
+} from '@/src/actions/accounts';
+import { deleteBudget, upsertBudget } from '@/src/actions/budgets';
 import {
   createCategory,
   deleteCategory,
@@ -33,6 +38,7 @@ const WALLET_B = '22222222-2222-4222-8222-222222222222';
 const CAT_EXPENSE = '33333333-3333-4333-8333-333333333333';
 const TX_ID = '44444444-4444-4444-8444-444444444444';
 const GROUP_ID = '55555555-5555-4555-8555-555555555555';
+const BUDGET_ID = '66666666-6666-4666-8666-666666666666';
 const ISO_NOW = '2026-04-15T04:30:00.000Z';
 
 type QueryResult = { data: unknown; error: { code?: string; message: string } | null };
@@ -117,6 +123,9 @@ describe('Server Actions auth & validation guards', () => {
     mockCreateClient.mockResolvedValue(client);
 
     const results = await Promise.all([
+      createAccount({ name: 'Cash', type: 'cash' }),
+      renameAccount({ id: WALLET_A, name: 'Main Cash' }),
+      archiveAccount({ id: WALLET_A, is_archived: true }),
       createTransaction({
         account_id: WALLET_A,
         type: 'expense',
@@ -148,6 +157,7 @@ describe('Server Actions auth & validation guards', () => {
         month: '2026-04',
         limit_minor: 10000,
       }),
+      deleteBudget({ id: BUDGET_ID }),
       createCategory({ name: 'Pets', type: 'expense', color: '#0f766e' }),
       updateCategory({ id: CAT_EXPENSE, name: 'Pets', color: '#0f766e' }),
       deleteCategory({ id: CAT_EXPENSE }),
@@ -224,6 +234,7 @@ describe('transactions Server Actions', () => {
     expect(mockRevalidatePath).toHaveBeenCalledWith('/dashboard');
     expect(mockRevalidatePath).toHaveBeenCalledWith('/transactions');
     expect(mockRevalidatePath).toHaveBeenCalledWith('/budgets');
+    expect(mockRevalidatePath).toHaveBeenCalledWith('/settings');
   });
 
   it('updateTransaction allows keeping an already-archived wallet unchanged', async () => {
@@ -267,6 +278,79 @@ describe('transactions Server Actions', () => {
 
     expect(res).toEqual({ success: true, data: updatedRow });
     expect(mockRevalidatePath).toHaveBeenCalledWith('/transactions');
+    expect(mockRevalidatePath).toHaveBeenCalledWith('/settings');
+  });
+
+  it('updateTransaction preserves note when omitted and clears note when explicitly null', async () => {
+    const baseRow = {
+      id: TX_ID,
+      user_id: USER_ID,
+      account_id: WALLET_A,
+      category_id: null,
+      type: 'expense',
+      amount_minor: 12000,
+      occurred_at: ISO_NOW,
+      transfer_group_id: null,
+      note: 'Original note',
+      created_at: ISO_NOW,
+    };
+
+    const omitMock = createMockSupabase({
+      fromQueue: [
+        {
+          table: 'transactions',
+          result: { data: { id: TX_ID, account_id: WALLET_A }, error: null },
+        },
+        {
+          table: 'transactions',
+          result: { data: baseRow, error: null },
+        },
+      ],
+    });
+    mockCreateClient.mockResolvedValueOnce(omitMock.client);
+
+    const omittedRes = await updateTransaction({
+      id: TX_ID,
+      account_id: WALLET_A,
+      category_id: null,
+      type: 'expense',
+      amount_minor: 12000,
+      occurred_at: ISO_NOW,
+    });
+    expect(omittedRes.success).toBe(true);
+    const omitUpdateOp = omitMock.recordedCalls[1]?.ops.find(
+      ([op]) => op === 'update'
+    );
+    expect(omitUpdateOp?.[1]).not.toHaveProperty('note');
+
+    const clearMock = createMockSupabase({
+      fromQueue: [
+        {
+          table: 'transactions',
+          result: { data: { id: TX_ID, account_id: WALLET_A }, error: null },
+        },
+        {
+          table: 'transactions',
+          result: { data: { ...baseRow, note: null }, error: null },
+        },
+      ],
+    });
+    mockCreateClient.mockResolvedValueOnce(clearMock.client);
+
+    const clearedRes = await updateTransaction({
+      id: TX_ID,
+      account_id: WALLET_A,
+      category_id: null,
+      type: 'expense',
+      amount_minor: 12000,
+      occurred_at: ISO_NOW,
+      note: null,
+    });
+    expect(clearedRes.success).toBe(true);
+    const clearUpdateOp = clearMock.recordedCalls[1]?.ops.find(
+      ([op]) => op === 'update'
+    );
+    expect(clearUpdateOp?.[1]).toMatchObject({ note: null });
   });
 
   it('updateTransaction rejects switching to a different archived wallet', async () => {
@@ -371,7 +455,62 @@ describe('transactions Server Actions', () => {
       p_to_account: WALLET_A,
       p_amount_minor: 75000,
       p_occurred_at: ISO_NOW,
+      p_update_note: true,
       p_note: 'Edited transfer',
+    });
+    expect(mockRevalidatePath).toHaveBeenCalledWith('/settings');
+
+    const omitNoteMock = createMockSupabase({
+      rpcImpl: async () => ({ data: GROUP_ID, error: null }),
+    });
+    mockCreateClient.mockResolvedValueOnce(omitNoteMock.client);
+
+    const omittedNote = await updateTransfer({
+      transfer_group_id: GROUP_ID,
+      from_account_id: WALLET_B,
+      to_account_id: WALLET_A,
+      amount_minor: 75000,
+      occurred_at: ISO_NOW,
+    });
+    expect(omittedNote).toEqual({
+      success: true,
+      data: { transfer_group_id: GROUP_ID },
+    });
+    expect(omitNoteMock.rpcMock).toHaveBeenCalledWith('update_transfer', {
+      p_transfer_group_id: GROUP_ID,
+      p_from_account: WALLET_B,
+      p_to_account: WALLET_A,
+      p_amount_minor: 75000,
+      p_occurred_at: ISO_NOW,
+      p_update_note: false,
+      p_note: null,
+    });
+
+    const clearNoteMock = createMockSupabase({
+      rpcImpl: async () => ({ data: GROUP_ID, error: null }),
+    });
+    mockCreateClient.mockResolvedValueOnce(clearNoteMock.client);
+
+    const clearedNote = await updateTransfer({
+      transfer_group_id: GROUP_ID,
+      from_account_id: WALLET_B,
+      to_account_id: WALLET_A,
+      amount_minor: 75000,
+      occurred_at: ISO_NOW,
+      note: null,
+    });
+    expect(clearedNote).toEqual({
+      success: true,
+      data: { transfer_group_id: GROUP_ID },
+    });
+    expect(clearNoteMock.rpcMock).toHaveBeenCalledWith('update_transfer', {
+      p_transfer_group_id: GROUP_ID,
+      p_from_account: WALLET_B,
+      p_to_account: WALLET_A,
+      p_amount_minor: 75000,
+      p_occurred_at: ISO_NOW,
+      p_update_note: true,
+      p_note: null,
     });
 
     const deleteMock = createMockSupabase({
@@ -387,6 +526,123 @@ describe('transactions Server Actions', () => {
     expect(deleteMock.rpcMock).toHaveBeenCalledWith('delete_transfer', {
       p_transfer_group_id: GROUP_ID,
     });
+  });
+});
+
+describe('accounts Server Actions', () => {
+  it('createAccount supports negative credit-card opening balance, enforces wallet validation copy, and revalidates /settings', async () => {
+    const invalid = await createAccount({
+      name: '   ',
+      type: 'credit_card',
+      initial_balance_minor: -50000,
+    });
+    expect(invalid.success).toBe(false);
+    if (!invalid.success) {
+      expect(invalid.fieldErrors?.name).toEqual(['Wallet name is required']);
+    }
+    expect(mockCreateClient).not.toHaveBeenCalled();
+
+    const accountRow = {
+      id: WALLET_A,
+      user_id: USER_ID,
+      name: 'BPI Visa',
+      type: 'credit_card',
+      initial_balance_minor: -50000,
+      is_archived: false,
+      created_at: ISO_NOW,
+    };
+    const { client, recordedCalls } = createMockSupabase({
+      fromQueue: [{ table: 'accounts', result: { data: accountRow, error: null } }],
+    });
+    mockCreateClient.mockResolvedValueOnce(client);
+
+    const created = await createAccount({
+      name: '  BPI Visa  ',
+      type: 'credit_card',
+      initial_balance_minor: -50000,
+    });
+    expect(created).toEqual({ success: true, data: accountRow });
+    expect(recordedCalls[0]?.ops).toContainEqual([
+      'insert',
+      {
+        user_id: USER_ID,
+        name: 'BPI Visa',
+        type: 'credit_card',
+        initial_balance_minor: -50000,
+      },
+    ]);
+    expect(mockRevalidatePath).toHaveBeenCalledWith('/dashboard');
+    expect(mockRevalidatePath).toHaveBeenCalledWith('/transactions');
+    expect(mockRevalidatePath).toHaveBeenCalledWith('/budgets');
+    expect(mockRevalidatePath).toHaveBeenCalledWith('/settings');
+  });
+
+  it('renameAccount updates owned wallet and returns Wallet not found when absent', async () => {
+    const missingMock = createMockSupabase({
+      fromQueue: [{ table: 'accounts', result: { data: null, error: null } }],
+    });
+    mockCreateClient.mockResolvedValueOnce(missingMock.client);
+
+    const missing = await renameAccount({ id: WALLET_A, name: 'Main GCash' });
+    expect(missing).toEqual({ success: false, error: 'Wallet not found' });
+
+    const renamedRow = {
+      id: WALLET_A,
+      user_id: USER_ID,
+      name: 'Main GCash',
+      type: 'e_wallet',
+      initial_balance_minor: 0,
+      is_archived: false,
+      created_at: ISO_NOW,
+    };
+    const okMock = createMockSupabase({
+      fromQueue: [{ table: 'accounts', result: { data: renamedRow, error: null } }],
+    });
+    mockCreateClient.mockResolvedValueOnce(okMock.client);
+
+    const renamed = await renameAccount({ id: WALLET_A, name: 'Main GCash' });
+    expect(renamed).toEqual({ success: true, data: renamedRow });
+    expect(okMock.recordedCalls[0]?.ops).toContainEqual(['eq', 'user_id', USER_ID]);
+    expect(mockRevalidatePath).toHaveBeenCalledWith('/settings');
+  });
+
+  it('archiveAccount archives and restores owned wallets and revalidates /settings', async () => {
+    const archivedRow = {
+      id: WALLET_A,
+      user_id: USER_ID,
+      name: 'Old Wallet',
+      type: 'bank',
+      initial_balance_minor: 0,
+      is_archived: true,
+      created_at: ISO_NOW,
+    };
+    const archiveMock = createMockSupabase({
+      fromQueue: [{ table: 'accounts', result: { data: archivedRow, error: null } }],
+    });
+    mockCreateClient.mockResolvedValueOnce(archiveMock.client);
+
+    const archived = await archiveAccount({ id: WALLET_A, is_archived: true });
+    expect(archived).toEqual({ success: true, data: archivedRow });
+    expect(archiveMock.recordedCalls[0]?.ops).toContainEqual([
+      'update',
+      { is_archived: true },
+    ]);
+    expect(mockRevalidatePath).toHaveBeenCalledWith('/settings');
+
+    mockRevalidatePath.mockClear();
+    const restoredRow = { ...archivedRow, is_archived: false };
+    const restoreMock = createMockSupabase({
+      fromQueue: [{ table: 'accounts', result: { data: restoredRow, error: null } }],
+    });
+    mockCreateClient.mockResolvedValueOnce(restoreMock.client);
+
+    const restored = await archiveAccount({ id: WALLET_A, is_archived: false });
+    expect(restored).toEqual({ success: true, data: restoredRow });
+    expect(restoreMock.recordedCalls[0]?.ops).toContainEqual([
+      'update',
+      { is_archived: false },
+    ]);
+    expect(mockRevalidatePath).toHaveBeenCalledWith('/settings');
   });
 });
 
@@ -429,6 +685,32 @@ describe('budgets, categories, and profile Server Actions', () => {
     });
     expect(saved).toEqual({ success: true, data: budgetRow });
     expect(mockRevalidatePath).toHaveBeenCalledWith('/budgets');
+    expect(mockRevalidatePath).toHaveBeenCalledWith('/settings');
+  });
+
+  it('deleteBudget handles not-found and deletes owned budget with /settings revalidation', async () => {
+    const missingMock = createMockSupabase({
+      fromQueue: [{ table: 'budgets', result: { data: null, error: null } }],
+    });
+    mockCreateClient.mockResolvedValueOnce(missingMock.client);
+
+    const missing = await deleteBudget({ id: BUDGET_ID });
+    expect(missing).toEqual({ success: false, error: 'Budget not found' });
+    expect(mockRevalidatePath).not.toHaveBeenCalled();
+
+    const okMock = createMockSupabase({
+      fromQueue: [
+        { table: 'budgets', result: { data: { id: BUDGET_ID }, error: null } },
+      ],
+    });
+    mockCreateClient.mockResolvedValueOnce(okMock.client);
+
+    const deleted = await deleteBudget({ id: BUDGET_ID });
+    expect(deleted).toEqual({ success: true, data: { id: BUDGET_ID } });
+    expect(okMock.recordedCalls[0]?.ops).toContainEqual(['eq', 'user_id', USER_ID]);
+    expect(mockRevalidatePath).toHaveBeenCalledWith('/dashboard');
+    expect(mockRevalidatePath).toHaveBeenCalledWith('/budgets');
+    expect(mockRevalidatePath).toHaveBeenCalledWith('/settings');
   });
 
   it('createCategory, updateCategory, and deleteCategory enforce ownership and map duplicate errors', async () => {
@@ -464,6 +746,33 @@ describe('budgets, categories, and profile Server Actions', () => {
     if (!dup.success) {
       expect(dup.error.toLowerCase()).toContain('already exists');
     }
+
+    const presetConflictMock = createMockSupabase({
+      fromQueue: [
+        {
+          table: 'categories',
+          result: {
+            data: null,
+            error: {
+              code: '22023',
+              message:
+                'Category name conflicts with a built-in preset category',
+            },
+          },
+        },
+      ],
+    });
+    mockCreateClient.mockResolvedValueOnce(presetConflictMock.client);
+
+    const presetConflict = await createCategory({
+      name: 'Food & Dining',
+      type: 'expense',
+      color: '#064e3b',
+    });
+    expect(presetConflict).toEqual({
+      success: false,
+      error: 'A category with that name already exists',
+    });
 
     const createOkMock = createMockSupabase({
       fromQueue: [

@@ -70,14 +70,14 @@ export const categoryColorSchema = z
   );
 
 export const createAccountSchema = z.object({
-  name: z.string().trim().min(1, 'Account name is required').max(100),
+  name: z.string().trim().min(1, 'Wallet name is required').max(100),
   type: accountTypeSchema,
   initial_balance_minor: safeMinorBalanceSchema.default(0),
 });
 
 export const renameAccountSchema = z.object({
   id: uuidSchema,
-  name: z.string().trim().min(1, 'Account name is required').max(100),
+  name: z.string().trim().min(1, 'Wallet name is required').max(100),
 });
 
 export const archiveAccountSchema = z.object({

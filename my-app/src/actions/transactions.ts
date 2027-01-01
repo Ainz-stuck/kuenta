@@ -1,7 +1,7 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { mapDbError } from '@/src/lib/db-errors';
+import { revalidateWorkspacePaths } from '@/src/lib/revalidate';
 import { createClient } from '@/src/lib/supabase/server';
 import {
   createTransactionSchema,
@@ -23,12 +23,6 @@ import type {
   Database,
   TransactionRow,
 } from '@/src/types/database.types';
-
-function revalidateTransactionPaths(): void {
-  revalidatePath('/dashboard');
-  revalidatePath('/transactions');
-  revalidatePath('/budgets');
-}
 
 export async function createTransaction(
   input: CreateTransactionInput
@@ -120,7 +114,7 @@ export async function createTransaction(
     };
   }
 
-  revalidateTransactionPaths();
+  revalidateWorkspacePaths();
 
   return { success: true, data };
 }
@@ -221,7 +215,9 @@ export async function updateTransaction(
     category_id: parsed.data.category_id ?? null,
     type: parsed.data.type,
     amount_minor: parsed.data.amount_minor,
-    note: parsed.data.note || null,
+    ...(parsed.data.note !== undefined
+      ? { note: parsed.data.note || null }
+      : {}),
     ...(parsed.data.occurred_at !== undefined
       ? { occurred_at: parsed.data.occurred_at }
       : {}),
@@ -246,7 +242,7 @@ export async function updateTransaction(
     return { success: false, error: 'Transaction not found' };
   }
 
-  revalidateTransactionPaths();
+  revalidateWorkspacePaths();
 
   return { success: true, data };
 }
@@ -296,7 +292,7 @@ export async function deleteTransaction(
     };
   }
 
-  revalidateTransactionPaths();
+  revalidateWorkspacePaths();
 
   return { success: true, data: { id: data.id } };
 }
@@ -342,7 +338,7 @@ export async function createTransfer(
     };
   }
 
-  revalidateTransactionPaths();
+  revalidateWorkspacePaths();
 
   return { success: true, data: { transfer_group_id: data } };
 }
@@ -374,8 +370,9 @@ export async function updateTransfer(
     p_from_account: parsed.data.from_account_id,
     p_to_account: parsed.data.to_account_id,
     p_amount_minor: parsed.data.amount_minor,
-    p_occurred_at: parsed.data.occurred_at ?? (null as unknown as string),
-    p_note: parsed.data.note || null,
+    p_occurred_at: parsed.data.occurred_at ?? null,
+    p_update_note: parsed.data.note !== undefined,
+    p_note: parsed.data.note !== undefined ? parsed.data.note || null : null,
   });
 
   if (error || !data) {
@@ -385,7 +382,7 @@ export async function updateTransfer(
     };
   }
 
-  revalidateTransactionPaths();
+  revalidateWorkspacePaths();
 
   return { success: true, data: { transfer_group_id: data } };
 }
@@ -426,7 +423,7 @@ export async function deleteTransfer(
     return { success: false, error: 'Transfer not found' };
   }
 
-  revalidateTransactionPaths();
+  revalidateWorkspacePaths();
 
   return {
     success: true,

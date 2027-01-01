@@ -1,7 +1,7 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { mapDbError } from '@/src/lib/db-errors';
+import { revalidateWorkspacePaths } from '@/src/lib/revalidate';
 import { createClient } from '@/src/lib/supabase/server';
 import {
   archiveAccountSchema,
@@ -54,9 +54,7 @@ export async function createAccount(
     };
   }
 
-  revalidatePath('/dashboard');
-  revalidatePath('/transactions');
-  revalidatePath('/budgets');
+  revalidateWorkspacePaths();
 
   return { success: true, data };
 }
@@ -101,9 +99,7 @@ export async function renameAccount(
     return { success: false, error: 'Wallet not found' };
   }
 
-  revalidatePath('/dashboard');
-  revalidatePath('/transactions');
-  revalidatePath('/budgets');
+  revalidateWorkspacePaths();
 
   return { success: true, data };
 }
@@ -148,9 +144,7 @@ export async function archiveAccount(
     return { success: false, error: 'Wallet not found' };
   }
 
-  revalidatePath('/dashboard');
-  revalidatePath('/transactions');
-  revalidatePath('/budgets');
+  revalidateWorkspacePaths();
 
   return { success: true, data };
 }

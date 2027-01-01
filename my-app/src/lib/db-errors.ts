@@ -90,6 +90,9 @@ export function mapDbError(
     if (msg.includes('match transaction type')) {
       return 'Selected category does not match transaction type';
     }
+    if (msg.includes('preset') || msg.includes('conflicts')) {
+      return 'A category with that name already exists';
+    }
     if (
       msg.includes('category type') &&
       (msg.includes('cannot') || msg.includes('immutable') || msg.includes('change'))

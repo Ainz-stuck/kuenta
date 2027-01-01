@@ -80,32 +80,40 @@ async function SettingsContent(): Promise<React.JSX.Element> {
       ? claimsData.claims.email
       : null;
 
-  const [profileRes, walletsRes, categoriesRes, userRes] = await Promise.all([
-    supabase
-      .from('profiles')
-      .select('currency_code, timezone')
-      .eq('id', userId)
-      .maybeSingle(),
-    supabase.rpc('get_account_balances'),
-    supabase
-      .from('categories')
-      .select('id, user_id, name, type, color')
-      .order('type', { ascending: true })
-      .order('name', { ascending: true }),
-    claimsEmail ? Promise.resolve(null) : supabase.auth.getUser(),
-  ]);
+  const [profileRes, walletsRes, categoriesRes, usageRes, userRes] =
+    await Promise.all([
+      supabase
+        .from('profiles')
+        .select('currency_code, timezone')
+        .eq('id', userId)
+        .maybeSingle(),
+      supabase.rpc('get_account_balances'),
+      supabase
+        .from('categories')
+        .select('id, user_id, name, type, color')
+        .order('type', { ascending: true })
+        .order('name', { ascending: true }),
+      supabase.rpc('get_custom_category_usage'),
+      claimsEmail ? Promise.resolve(null) : supabase.auth.getUser(),
+    ]);
 
   const userEmail = claimsEmail ?? userRes?.data.user?.email ?? null;
 
   const queryErrors: string[] = [];
   if (profileRes.error) {
-    queryErrors.push(`Profile: ${profileRes.error.message}`);
+    console.error('[settings] Profile preferences:', profileRes.error);
+    queryErrors.push('Profile preferences');
   }
   if (walletsRes.error) {
-    queryErrors.push(`Wallets: ${walletsRes.error.message}`);
+    console.error('[settings] Wallets:', walletsRes.error);
+    queryErrors.push('Wallets');
   }
   if (categoriesRes.error) {
-    queryErrors.push(`Categories: ${categoriesRes.error.message}`);
+    console.error('[settings] Categories:', categoriesRes.error);
+    queryErrors.push('Categories');
+  }
+  if (usageRes.error) {
+    console.error('[settings] Category usage:', usageRes.error);
   }
 
   const currencyCode = resolveSafeCurrencyCode(profileRes.data?.currency_code);
@@ -133,36 +141,30 @@ async function SettingsContent(): Promise<React.JSX.Element> {
     .filter((cat) => cat.user_id === null)
     .map(({ id, name, type, color }) => ({ id, name, type, color }));
 
-  // Compute exact transaction + budget usage counts per custom category in parallel
-  const usageCounts =
-    customRaw.length > 0
-      ? await Promise.all(
-          customRaw.map(async (cat) => {
-            const [txCountRes, budgetCountRes] = await Promise.all([
-              supabase
-                .from('transactions')
-                .select('id', { count: 'exact', head: true })
-                .eq('user_id', userId)
-                .eq('category_id', cat.id),
-              supabase
-                .from('budgets')
-                .select('id', { count: 'exact', head: true })
-                .eq('user_id', userId)
-                .eq('category_id', cat.id),
-            ]);
-
-            return {
-              id: cat.id,
-              transactionCount: txCountRes.count ?? 0,
-              budgetCount: budgetCountRes.count ?? 0,
-            };
-          })
-        )
-      : [];
-
-  const usageById = new Map(usageCounts.map((item) => [item.id, item]));
+  const usageById = new Map<
+    string,
+    { transactionCount: number; budgetCount: number }
+  >(
+    (usageRes.data ?? []).map((row) => [
+      row.category_id,
+      {
+        transactionCount: Number(row.transaction_count) || 0,
+        budgetCount: Number(row.budget_count) || 0,
+      },
+    ])
+  );
 
   const customCategories: CustomCategoryItem[] = customRaw.map((cat) => {
+    if (usageRes.error) {
+      return {
+        id: cat.id,
+        name: cat.name,
+        type: cat.type,
+        color: cat.color,
+        transactionCount: null,
+        budgetCount: null,
+      };
+    }
     const counts = usageById.get(cat.id);
     return {
       id: cat.id,
@@ -221,7 +223,7 @@ async function SettingsContent(): Promise<React.JSX.Element> {
                 Some settings data could not be loaded.
               </p>
               <p className="mt-0.5 text-xs text-red-800">
-                {queryErrors.join(' · ')}
+                Affected sections: {queryErrors.join(' · ')}
               </p>
             </div>
             <Link

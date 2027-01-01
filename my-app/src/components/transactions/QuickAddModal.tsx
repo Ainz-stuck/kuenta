@@ -1,6 +1,13 @@
 'use client';
 
-import React, { useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
+import React, {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -23,6 +30,11 @@ import {
   getCurrencySymbol,
   parseMoneyToMinor,
 } from '@/src/lib/money';
+import {
+  buildSelectableWallets,
+  pickAlternativeWalletId,
+  type SelectableWallet,
+} from '@/src/lib/wallet-select-helpers';
 import type {
   AccountBalanceRow,
   AccountType,
@@ -78,14 +90,6 @@ export interface TransactionEntryDialogProps {
 
 type ModalTab = 'expense' | 'income' | 'transfer';
 
-interface SelectableWallet {
-  id: string;
-  name: string;
-  type: AccountType | null;
-  balance_minor: number | null;
-  isArchived: boolean;
-}
-
 const CREATE_TABS: { id: ModalTab; label: string }[] = [
   { id: 'expense', label: 'Expense' },
   { id: 'income', label: 'Income' },
@@ -96,6 +100,221 @@ const EDIT_TRANSACTION_TABS: { id: 'expense' | 'income'; label: string }[] = [
   { id: 'expense', label: 'Expense' },
   { id: 'income', label: 'Income' },
 ];
+
+function formatWalletOptionLabel(
+  wallet: SelectableWallet,
+  currencyCode: string,
+  includeType: boolean
+): string {
+  if (wallet.isArchived) {
+    return `${wallet.name} (Archived)`;
+  }
+  const formattedBalance =
+    wallet.balance_minor !== null
+      ? formatMoney(wallet.balance_minor, currencyCode)
+      : '';
+  if (includeType && wallet.type) {
+    return `${wallet.name} (${WALLET_TYPE_LABELS[wallet.type]}) — ${formattedBalance}`;
+  }
+  return formattedBalance ? `${wallet.name} (${formattedBalance})` : wallet.name;
+}
+
+function TransferWalletFields({
+  fromWalletId,
+  toWalletId,
+  fromWallets,
+  toWallets,
+  fromAccountId,
+  toAccountId,
+  currencyCode,
+  isPending,
+  fromWalletError,
+  toWalletError,
+  onFromChange,
+  onToChange,
+}: {
+  fromWalletId: string;
+  toWalletId: string;
+  fromWallets: SelectableWallet[];
+  toWallets: SelectableWallet[];
+  fromAccountId: string;
+  toAccountId: string;
+  currencyCode: string;
+  isPending: boolean;
+  fromWalletError?: string;
+  toWalletError?: string;
+  onFromChange: (nextId: string) => void;
+  onToChange: (nextId: string) => void;
+}): React.JSX.Element {
+  return (
+    <div className="space-y-3">
+      <div>
+        <label
+          htmlFor={fromWalletId}
+          className="mb-1.5 block text-xs font-medium text-zinc-700"
+        >
+          From wallet
+        </label>
+        <select
+          id={fromWalletId}
+          name="from_account_id"
+          required
+          disabled={isPending}
+          value={fromAccountId}
+          onChange={(event) => onFromChange(event.target.value)}
+          aria-invalid={Boolean(fromWalletError)}
+          className={`w-full rounded-sm border bg-white px-3 py-2 text-base text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 sm:text-sm ${
+            fromWalletError ? 'border-red-600' : 'border-zinc-300'
+          }`}
+        >
+          {fromWallets.map((wallet) => (
+            <option key={wallet.id} value={wallet.id}>
+              {formatWalletOptionLabel(wallet, currencyCode, true)}
+            </option>
+          ))}
+        </select>
+        {fromWalletError ? (
+          <p role="alert" className="mt-1 text-xs text-red-700">
+            {fromWalletError}
+          </p>
+        ) : null}
+      </div>
+
+      <div>
+        <label
+          htmlFor={toWalletId}
+          className="mb-1.5 block text-xs font-medium text-zinc-700"
+        >
+          To wallet
+        </label>
+        <select
+          id={toWalletId}
+          name="to_account_id"
+          required
+          disabled={isPending}
+          value={toAccountId}
+          onChange={(event) => onToChange(event.target.value)}
+          aria-invalid={Boolean(toWalletError)}
+          className={`w-full rounded-sm border bg-white px-3 py-2 text-base text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 sm:text-sm ${
+            toWalletError ? 'border-red-600' : 'border-zinc-300'
+          }`}
+        >
+          {toWallets.map((wallet) => (
+            <option key={wallet.id} value={wallet.id}>
+              {formatWalletOptionLabel(wallet, currencyCode, true)}
+            </option>
+          ))}
+        </select>
+        {toWalletError ? (
+          <p role="alert" className="mt-1 text-xs text-red-700">
+            {toWalletError}
+          </p>
+        ) : null}
+      </div>
+
+      <p className="text-xs text-zinc-600">
+        Transfers move balances between wallets and are excluded from spending
+        totals and monthly budgets.
+      </p>
+    </div>
+  );
+}
+
+function StandardEntryFields({
+  walletId,
+  categorySelectId,
+  transactionWallets,
+  filteredCategories,
+  accountId,
+  categoryId,
+  currencyCode,
+  isPending,
+  accountError,
+  categoryError,
+  onAccountChange,
+  onCategoryChange,
+}: {
+  walletId: string;
+  categorySelectId: string;
+  transactionWallets: SelectableWallet[];
+  filteredCategories: Pick<CategoryRow, 'id' | 'name' | 'type'>[];
+  accountId: string;
+  categoryId: string;
+  currencyCode: string;
+  isPending: boolean;
+  accountError?: string;
+  categoryError?: string;
+  onAccountChange: (nextId: string) => void;
+  onCategoryChange: (nextId: string) => void;
+}): React.JSX.Element {
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="min-w-0">
+        <label
+          htmlFor={walletId}
+          className="mb-1.5 block text-xs font-medium text-zinc-700"
+        >
+          Wallet
+        </label>
+        <select
+          id={walletId}
+          name="account_id"
+          required
+          disabled={isPending}
+          value={accountId}
+          onChange={(event) => onAccountChange(event.target.value)}
+          aria-invalid={Boolean(accountError)}
+          className={`w-full rounded-sm border bg-white px-3 py-2 text-base text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 sm:text-sm ${
+            accountError ? 'border-red-600' : 'border-zinc-300'
+          }`}
+        >
+          {transactionWallets.map((wallet) => (
+            <option key={wallet.id} value={wallet.id}>
+              {formatWalletOptionLabel(wallet, currencyCode, false)}
+            </option>
+          ))}
+        </select>
+        {accountError ? (
+          <p role="alert" className="mt-1 text-xs text-red-700">
+            {accountError}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="min-w-0">
+        <label
+          htmlFor={categorySelectId}
+          className="mb-1.5 block text-xs font-medium text-zinc-700"
+        >
+          Category
+        </label>
+        <select
+          id={categorySelectId}
+          name="category_id"
+          disabled={isPending}
+          value={categoryId}
+          onChange={(event) => onCategoryChange(event.target.value)}
+          aria-invalid={Boolean(categoryError)}
+          className={`w-full rounded-sm border bg-white px-3 py-2 text-base text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 sm:text-sm ${
+            categoryError ? 'border-red-600' : 'border-zinc-300'
+          }`}
+        >
+          <option value="">Uncategorized</option>
+          {filteredCategories.map((category) => (
+            <option key={category.id} value={category.id}>
+              {category.name}
+            </option>
+          ))}
+        </select>
+        {categoryError ? (
+          <p role="alert" className="mt-1 text-xs text-red-700">
+            {categoryError}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
 
 export function TransactionEntryDialog(
   props: TransactionEntryDialogProps
@@ -193,82 +412,10 @@ function TransactionEntryDialogContent({
     [currencyCode]
   );
 
-  const activeSelectableWallets = useMemo<SelectableWallet[]>(
-    () =>
-      wallets.map((w) => ({
-        id: w.id,
-        name: w.name,
-        type: w.type,
-        balance_minor: w.balance_minor,
-        isArchived: false,
-      })),
-    [wallets]
+  const { transactionWallets, fromWallets, toWallets } = useMemo(
+    () => buildSelectableWallets(wallets, isEditMode, initialEntry),
+    [wallets, isEditMode, initialEntry]
   );
-
-  // Inject only the edited entry's own archived wallet(s) into their respective select(s)
-  const { transactionWallets, fromWallets, toWallets } = useMemo(() => {
-    const activeIds = new Set(activeSelectableWallets.map((w) => w.id));
-
-    if (!isEditMode || !initialEntry) {
-      return {
-        transactionWallets: activeSelectableWallets,
-        fromWallets: activeSelectableWallets,
-        toWallets: activeSelectableWallets,
-      };
-    }
-
-    if (initialEntry.kind === 'transaction') {
-      const txWallets = activeIds.has(initialEntry.account_id)
-        ? activeSelectableWallets
-        : [
-            {
-              id: initialEntry.account_id,
-              name: initialEntry.account_name?.trim() || 'Archived wallet',
-              type: initialEntry.account_type ?? null,
-              balance_minor: null,
-              isArchived: true,
-            },
-            ...activeSelectableWallets,
-          ];
-      return {
-        transactionWallets: txWallets,
-        fromWallets: activeSelectableWallets,
-        toWallets: activeSelectableWallets,
-      };
-    }
-
-    const resolvedFromWallets = activeIds.has(initialEntry.from_account_id)
-      ? activeSelectableWallets
-      : [
-          {
-            id: initialEntry.from_account_id,
-            name: initialEntry.from_account_name?.trim() || 'Archived wallet',
-            type: initialEntry.from_account_type ?? null,
-            balance_minor: null,
-            isArchived: true,
-          },
-          ...activeSelectableWallets,
-        ];
-
-    const resolvedToWallets = activeIds.has(initialEntry.to_account_id)
-      ? activeSelectableWallets
-      : [
-          {
-            id: initialEntry.to_account_id,
-            name: initialEntry.to_account_name?.trim() || 'Archived wallet',
-            type: initialEntry.to_account_type ?? null,
-            balance_minor: null,
-            isArchived: true,
-          },
-          ...activeSelectableWallets,
-        ];
-
-    return {
-      transactionWallets: activeSelectableWallets,
-      fromWallets: resolvedFromWallets,
-      toWallets: resolvedToWallets,
-    };
-  }, [activeSelectableWallets, initialEntry, isEditMode]);
 
   const visibleTabs = useMemo(() => {
     if (!isEditMode) {
@@ -366,10 +513,7 @@ function TransactionEntryDialogContent({
       toWallets.some((w) => w.id === toAccountId) &&
       toAccountId !== resolvedFromId
         ? toAccountId
-        : (toWallets.find((w) => !w.isArchived && w.id !== resolvedFromId)
-            ?.id ??
-          toWallets.find((w) => w.id !== resolvedFromId)?.id ??
-          '');
+        : (pickAlternativeWalletId(toWallets, resolvedFromId) ?? '');
     const matchingCategories =
       nextTab === 'transfer'
         ? []
@@ -383,7 +527,9 @@ function TransactionEntryDialogContent({
     setToAccountId(resolvedToId);
     setCategoryId(
       isEditMode
-        ? (matchingCategories.some((c) => c.id === categoryId) ? categoryId : '')
+        ? matchingCategories.some((c) => c.id === categoryId)
+          ? categoryId
+          : ''
         : (matchingCategories[0]?.id ?? '')
     );
     setFormError(null);
@@ -421,11 +567,9 @@ function TransactionEntryDialogContent({
     setFromAccountId(nextFromId);
     clearFieldError('from_account_id', 'to_account_id');
     if (nextFromId === toAccountId) {
-      const alternative =
-        toWallets.find((w) => !w.isArchived && w.id !== nextFromId) ??
-        toWallets.find((w) => w.id !== nextFromId);
-      if (alternative) {
-        setToAccountId(alternative.id);
+      const alternativeId = pickAlternativeWalletId(toWallets, nextFromId);
+      if (alternativeId) {
+        setToAccountId(alternativeId);
       }
     }
   }
@@ -434,11 +578,9 @@ function TransactionEntryDialogContent({
     setToAccountId(nextToId);
     clearFieldError('to_account_id', 'from_account_id');
     if (nextToId === fromAccountId) {
-      const alternative =
-        fromWallets.find((w) => !w.isArchived && w.id !== nextToId) ??
-        fromWallets.find((w) => w.id !== nextToId);
-      if (alternative) {
-        setFromAccountId(alternative.id);
+      const alternativeId = pickAlternativeWalletId(fromWallets, nextToId);
+      if (alternativeId) {
+        setFromAccountId(alternativeId);
       }
     }
   }
@@ -657,25 +799,6 @@ function TransactionEntryDialogContent({
             ? 'Save income'
             : 'Save expense';
 
-  function formatWalletOptionLabel(
-    wallet: SelectableWallet,
-    includeType: boolean
-  ): string {
-    if (wallet.isArchived) {
-      return `${wallet.name} (Archived)`;
-    }
-    const formattedBalance =
-      wallet.balance_minor !== null
-        ? formatMoney(wallet.balance_minor, currencyCode)
-        : '';
-    if (includeType && wallet.type) {
-      return `${wallet.name} (${WALLET_TYPE_LABELS[wallet.type]}) — ${formattedBalance}`;
-    }
-    return formattedBalance
-      ? `${wallet.name} (${formattedBalance})`
-      : wallet.name;
-  }
-
   return (
     <dialog
       ref={dialogRef}
@@ -793,8 +916,9 @@ function TransactionEntryDialogContent({
             >
               {activeTab === 'transfer' ? (
                 <p>
-                  You need at least <strong>two active wallets</strong> to record a
-                  wallet-to-wallet transfer. Add another wallet on Overview first.
+                  You need at least <strong>two active wallets</strong> to
+                  record a wallet-to-wallet transfer. Add another wallet on
+                  Overview first.
                 </p>
               ) : (
                 <p>
@@ -907,148 +1031,41 @@ function TransactionEntryDialogContent({
             </div>
 
             {activeTab === 'transfer' ? (
-              <div className="space-y-3">
-                <div>
-                  <label
-                    htmlFor={fromWalletId}
-                    className="mb-1.5 block text-xs font-medium text-zinc-700"
-                  >
-                    From wallet
-                  </label>
-                  <select
-                    id={fromWalletId}
-                    name="from_account_id"
-                    required
-                    disabled={isPending}
-                    value={fromAccountId}
-                    onChange={(event) => handleFromWalletChange(event.target.value)}
-                    aria-invalid={Boolean(fromWalletError)}
-                    className={`w-full rounded-sm border bg-white px-3 py-2 text-base text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 sm:text-sm ${
-                      fromWalletError ? 'border-red-600' : 'border-zinc-300'
-                    }`}
-                  >
-                    {fromWallets.map((wallet) => (
-                      <option key={wallet.id} value={wallet.id}>
-                        {formatWalletOptionLabel(wallet, true)}
-                      </option>
-                    ))}
-                  </select>
-                  {fromWalletError ? (
-                    <p role="alert" className="mt-1 text-xs text-red-700">
-                      {fromWalletError}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor={toWalletId}
-                    className="mb-1.5 block text-xs font-medium text-zinc-700"
-                  >
-                    To wallet
-                  </label>
-                  <select
-                    id={toWalletId}
-                    name="to_account_id"
-                    required
-                    disabled={isPending}
-                    value={toAccountId}
-                    onChange={(event) => handleToWalletChange(event.target.value)}
-                    aria-invalid={Boolean(toWalletError)}
-                    className={`w-full rounded-sm border bg-white px-3 py-2 text-base text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 sm:text-sm ${
-                      toWalletError ? 'border-red-600' : 'border-zinc-300'
-                    }`}
-                  >
-                    {toWallets.map((wallet) => (
-                      <option key={wallet.id} value={wallet.id}>
-                        {formatWalletOptionLabel(wallet, true)}
-                      </option>
-                    ))}
-                  </select>
-                  {toWalletError ? (
-                    <p role="alert" className="mt-1 text-xs text-red-700">
-                      {toWalletError}
-                    </p>
-                  ) : null}
-                </div>
-
-                <p className="text-xs text-zinc-600">
-                  Transfers move balances between wallets and are excluded from
-                  spending totals and monthly budgets.
-                </p>
-              </div>
+              <TransferWalletFields
+                fromWalletId={fromWalletId}
+                toWalletId={toWalletId}
+                fromWallets={fromWallets}
+                toWallets={toWallets}
+                fromAccountId={fromAccountId}
+                toAccountId={toAccountId}
+                currencyCode={currencyCode}
+                isPending={isPending}
+                fromWalletError={fromWalletError}
+                toWalletError={toWalletError}
+                onFromChange={handleFromWalletChange}
+                onToChange={handleToWalletChange}
+              />
             ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="min-w-0">
-                  <label
-                    htmlFor={walletId}
-                    className="mb-1.5 block text-xs font-medium text-zinc-700"
-                  >
-                    Wallet
-                  </label>
-                  <select
-                    id={walletId}
-                    name="account_id"
-                    required
-                    disabled={isPending}
-                    value={accountId}
-                    onChange={(event) => {
-                      setAccountId(event.target.value);
-                      clearFieldError('account_id');
-                    }}
-                    aria-invalid={Boolean(accountError)}
-                    className={`w-full rounded-sm border bg-white px-3 py-2 text-base text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 sm:text-sm ${
-                      accountError ? 'border-red-600' : 'border-zinc-300'
-                    }`}
-                  >
-                    {transactionWallets.map((wallet) => (
-                      <option key={wallet.id} value={wallet.id}>
-                        {formatWalletOptionLabel(wallet, false)}
-                      </option>
-                    ))}
-                  </select>
-                  {accountError ? (
-                    <p role="alert" className="mt-1 text-xs text-red-700">
-                      {accountError}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div className="min-w-0">
-                  <label
-                    htmlFor={categorySelectId}
-                    className="mb-1.5 block text-xs font-medium text-zinc-700"
-                  >
-                    Category
-                  </label>
-                  <select
-                    id={categorySelectId}
-                    name="category_id"
-                    disabled={isPending}
-                    value={categoryId}
-                    onChange={(event) => {
-                      setCategoryId(event.target.value);
-                      clearFieldError('category_id');
-                    }}
-                    aria-invalid={Boolean(categoryError)}
-                    className={`w-full rounded-sm border bg-white px-3 py-2 text-base text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 sm:text-sm ${
-                      categoryError ? 'border-red-600' : 'border-zinc-300'
-                    }`}
-                  >
-                    <option value="">Uncategorized</option>
-                    {filteredCategories.map((category) => (
-                      <option key={category.id} value={category.id}>
-                        {category.name}
-                      </option>
-                    ))}
-                  </select>
-                  {categoryError ? (
-                    <p role="alert" className="mt-1 text-xs text-red-700">
-                      {categoryError}
-                    </p>
-                  ) : null}
-                </div>
-              </div>
+              <StandardEntryFields
+                walletId={walletId}
+                categorySelectId={categorySelectId}
+                transactionWallets={transactionWallets}
+                filteredCategories={filteredCategories}
+                accountId={accountId}
+                categoryId={categoryId}
+                currencyCode={currencyCode}
+                isPending={isPending}
+                accountError={accountError}
+                categoryError={categoryError}
+                onAccountChange={(nextId) => {
+                  setAccountId(nextId);
+                  clearFieldError('account_id');
+                }}
+                onCategoryChange={(nextId) => {
+                  setCategoryId(nextId);
+                  clearFieldError('category_id');
+                }}
+              />
             )}
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

@@ -153,13 +153,16 @@ async function BudgetsContent({
   ]);
 
   if (profileResult.error) {
-    queryErrors.push(`Profile: ${profileResult.error.message}`);
+    console.error('[budgets] Profile preferences:', profileResult.error);
+    queryErrors.push('Profile preferences');
   }
   if (walletsResult.error) {
-    queryErrors.push(`Wallets: ${walletsResult.error.message}`);
+    console.error('[budgets] Wallets:', walletsResult.error);
+    queryErrors.push('Wallets');
   }
   if (categoriesResult.error) {
-    queryErrors.push(`Categories: ${categoriesResult.error.message}`);
+    console.error('[budgets] Categories:', categoriesResult.error);
+    queryErrors.push('Categories');
   }
 
   const currencyCode = resolveSafeCurrencyCode(
@@ -175,7 +178,8 @@ async function BudgetsContent({
     }));
 
   if (budgetsResult.error) {
-    queryErrors.push(`Budgets: ${budgetsResult.error.message}`);
+    console.error('[budgets] Monthly budgets:', budgetsResult.error);
+    queryErrors.push('Monthly budgets');
   }
 
   const hasBudgetsError = Boolean(budgetsResult.error);
@@ -195,16 +199,7 @@ async function BudgetsContent({
   const categories: Pick<CategoryRow, 'id' | 'name' | 'type'>[] =
     categoriesResult.data ?? [];
 
-  const budgets: MonthlyBudgetSummaryRow[] = [...(budgetsResult.data ?? [])].sort(
-    (a, b) => {
-      const pctA = getBudgetPercent(a.spent_minor, a.limit_minor);
-      const pctB = getBudgetPercent(b.spent_minor, b.limit_minor);
-      if (pctB !== pctA) {
-        return pctB - pctA;
-      }
-      return a.category_name.localeCompare(b.category_name);
-    }
-  );
+  const budgets: MonthlyBudgetSummaryRow[] = budgetsResult.data ?? [];
 
   let totalBudgetedMinor = 0;
   let totalSpentMinor = 0;
@@ -297,7 +292,7 @@ async function BudgetsContent({
                   again.
                 </p>
                 <p className="mt-0.5 text-xs text-red-800">
-                  {queryErrors.join(' · ')}
+                  Affected sections: {queryErrors.join(' · ')}
                 </p>
               </div>
             </div>

@@ -27,14 +27,6 @@ const WALLET_TYPE_OPTIONS: { value: AccountType; label: string }[] = (
   Object.entries(WALLET_TYPE_LABELS) as [AccountType, string][]
 ).map(([value, label]) => ({ value, label }));
 
-function normalizeWalletCopy(message: string): string {
-  return message
-    .replace(/\bAccounts\b/g, 'Wallets')
-    .replace(/\bAccount\b/g, 'Wallet')
-    .replace(/\baccounts\b/g, 'wallets')
-    .replace(/\baccount\b/g, 'wallet');
-}
-
 export function WalletGrid({
   wallets,
   archivedWallets = [],
@@ -116,7 +108,7 @@ export function WalletGrid({
           const firstFieldError = result.fieldErrors
             ? Object.values(result.fieldErrors).flat()[0]
             : undefined;
-          setFormError(normalizeWalletCopy(firstFieldError ?? result.error));
+          setFormError(firstFieldError ?? result.error);
           return;
         }
 
@@ -168,7 +160,7 @@ export function WalletGrid({
           const firstFieldError = result.fieldErrors
             ? Object.values(result.fieldErrors).flat()[0]
             : undefined;
-          setRowError(normalizeWalletCopy(firstFieldError ?? result.error));
+          setRowError(firstFieldError ?? result.error);
           return;
         }
 
@@ -199,7 +191,7 @@ export function WalletGrid({
         });
 
         if (!result.success) {
-          setRowError(normalizeWalletCopy(result.error));
+          setRowError(result.error);
           return;
         }
 
@@ -233,7 +225,7 @@ export function WalletGrid({
         });
 
         if (!result.success) {
-          setRowError(normalizeWalletCopy(result.error));
+          setRowError(result.error);
           return;
         }
 

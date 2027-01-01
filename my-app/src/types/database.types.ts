@@ -211,10 +211,19 @@ export type Database = {
           p_from_account: string;
           p_to_account: string;
           p_amount_minor: number;
-          p_occurred_at: string;
+          p_occurred_at?: string | null;
           p_note?: string | null;
+          p_update_note?: boolean;
         };
         Returns: string;
+      };
+      get_custom_category_usage: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          category_id: string;
+          transaction_count: number;
+          budget_count: number;
+        }[];
       };
       delete_transfer: {
         Args: {

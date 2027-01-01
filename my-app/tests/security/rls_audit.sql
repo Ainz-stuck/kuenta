@@ -41,6 +41,9 @@ DECLARE
   v_expense_minor bigint;
   v_category_spend_minor bigint;
   v_cashflow_total numeric;
+  v_usage_tx_count bigint;
+  v_usage_budget_count bigint;
+  v_preserved_note text;
   v_blocked boolean;
 BEGIN
   ---------------------------------------------------------------------------
@@ -853,6 +856,27 @@ BEGIN
     RAISE EXCEPTION 'FAIL [4i7]: update_transfer allowed swapping an archived leg into the opposite slot without 22023';
   END IF;
 
+  -- Preserving existing note when p_update_note := false
+  PERFORM public.update_transfer(
+    v_a_archived_transfer_group_id,
+    v_a_bpi_id,
+    v_a_gcash_id,
+    35000,
+    NULL,
+    NULL,
+    FALSE
+  );
+
+  SELECT note
+  INTO v_preserved_note
+  FROM public.transactions
+  WHERE transfer_group_id = v_a_archived_transfer_group_id
+    AND type = 'expense'::public.transaction_type;
+
+  IF v_preserved_note IS DISTINCT FROM 'Edited while source archived' THEN
+    RAISE EXCEPTION 'FAIL [4i8]: update_transfer(..., p_update_note := false) overwrote note (got %)', v_preserved_note;
+  END IF;
+
   -- 4.8 Atomic delete_transfer deletes both legs for owner (returns 2)
   v_deleted_count := public.delete_transfer(v_a_transfer_group_id);
   IF v_deleted_count <> 2 THEN
@@ -991,8 +1015,58 @@ BEGIN
       v_first_budget_cat_id, v_second_budget_cat_id;
   END IF;
 
+  -- 4.13 Custom category usage RPC & case-insensitive / preset duplicate guards
+  SELECT transaction_count, budget_count
+  INTO v_usage_tx_count, v_usage_budget_count
+  FROM public.get_custom_category_usage()
+  WHERE category_id = v_a_cat_id;
+
+  IF NOT FOUND OR v_usage_tx_count <> 1 OR v_usage_budget_count <> 1 THEN
+    RAISE EXCEPTION 'FAIL [4u]: get_custom_category_usage returned unexpected counts for Audit Coffee Renamed (tx=%, budget=%; expected 1, 1)',
+      v_usage_tx_count, v_usage_budget_count;
+  END IF;
+
+  -- Case-insensitive duplicate custom category must raise 23505
+  v_blocked := FALSE;
+  BEGIN
+    INSERT INTO public.categories (user_id, name, type, color)
+    VALUES (v_user_a, 'audit coffee renamed', 'expense'::public.category_type, '#065f46');
+  EXCEPTION WHEN unique_violation THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [4v]: Case-insensitive duplicate custom category was not blocked by unique index (23505)';
+  END IF;
+
+  -- Custom category conflicting with a built-in preset (case-insensitive) must raise 22023
+  v_blocked := FALSE;
+  BEGIN
+    INSERT INTO public.categories (user_id, name, type, color)
+    VALUES (v_user_a, '  food & dining  ', 'expense'::public.category_type, '#065f46');
+  EXCEPTION WHEN invalid_parameter_value THEN
+    v_blocked := TRUE;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'FAIL [4w]: Custom category conflicting with preset category was not blocked (22023)';
+  END IF;
+
+  -- Verify User B sees 0 rows in get_custom_category_usage()
   RESET ROLE;
-  RAISE NOTICE 'RLS audit passed: signup trigger, 15 presets, RPCs, archived balances, update_transfer, urgency budget sort, two-user isolation, currency/category/timezone guards, and preset immutability verified.';
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('request.jwt.claim.sub', v_user_b::text, true);
+  PERFORM set_config(
+    'request.jwt.claims',
+    jsonb_build_object('sub', v_user_b::text, 'role', 'authenticated')::text,
+    true
+  );
+
+  SELECT COUNT(*) INTO v_count FROM public.get_custom_category_usage();
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL [4x]: User B saw % rows via get_custom_category_usage() (expected 0)', v_count;
+  END IF;
+
+  RESET ROLE;
+  RAISE NOTICE 'RLS audit passed: signup trigger, 15 presets, RPCs, archived balances, update_transfer, custom category usage/uniqueness, urgency budget sort, two-user isolation, currency/category/timezone guards, and preset immutability verified.';
 END
 $$;
 

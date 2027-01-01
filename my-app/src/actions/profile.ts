@@ -1,7 +1,7 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { mapDbError } from '@/src/lib/db-errors';
+import { revalidateWorkspacePaths } from '@/src/lib/revalidate';
 import { createClient } from '@/src/lib/supabase/server';
 import {
   toFieldErrors,
@@ -54,10 +54,7 @@ export async function updateProfile(
     return { success: false, error: 'Profile not found' };
   }
 
-  revalidatePath('/dashboard');
-  revalidatePath('/transactions');
-  revalidatePath('/budgets');
-  revalidatePath('/settings');
+  revalidateWorkspacePaths();
 
   return { success: true, data };
 }

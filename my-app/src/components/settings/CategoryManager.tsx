@@ -15,8 +15,8 @@ export interface CustomCategoryItem {
   name: string;
   type: CategoryType;
   color: string;
-  transactionCount: number;
-  budgetCount: number;
+  transactionCount: number | null;
+  budgetCount: number | null;
 }
 
 export interface PresetCategoryItem {
@@ -433,6 +433,9 @@ export function CategoryManager({
               const isEditing = editingId === category.id;
               const isConfirming = confirmDeleteId === category.id;
               const isRowBusy = busyRowId === category.id;
+              const hasUsageCounts =
+                category.transactionCount !== null &&
+                category.budgetCount !== null;
               const txLabel =
                 category.transactionCount === 1
                   ? '1 transaction'
@@ -541,7 +544,9 @@ export function CategoryManager({
                           </span>
                           <CategoryTypeTag type={category.type} />
                           <span className="text-xs tabular-nums text-zinc-600">
-                            {txLabel} · {budgetLabel}
+                            {hasUsageCounts
+                              ? `${txLabel} · ${budgetLabel}`
+                              : 'Usage unavailable'}
                           </span>
                         </div>
 
@@ -576,8 +581,9 @@ export function CategoryManager({
                       {isConfirming ? (
                         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-red-200/80 pt-2.5">
                           <p className="text-xs font-medium text-red-900 tabular-nums">
-                            {txLabel} will become Uncategorized and{' '}
-                            {budgetLabel} will be removed.
+                            {hasUsageCounts
+                              ? `${txLabel} will become Uncategorized and ${budgetLabel} will be removed.`
+                              : 'Existing transactions will become Uncategorized and any monthly budgets using this category will be removed.'}
                           </p>
                           <div className="flex items-center gap-2">
                             <button

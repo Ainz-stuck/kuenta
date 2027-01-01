@@ -1,7 +1,7 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { mapDbError } from '@/src/lib/db-errors';
+import { revalidateWorkspacePaths } from '@/src/lib/revalidate';
 import { createClient } from '@/src/lib/supabase/server';
 import {
   deleteBudgetSchema,
@@ -76,8 +76,7 @@ export async function upsertBudget(
     };
   }
 
-  revalidatePath('/dashboard');
-  revalidatePath('/budgets');
+  revalidateWorkspacePaths();
 
   return { success: true, data };
 }
@@ -122,8 +121,7 @@ export async function deleteBudget(
     return { success: false, error: 'Budget not found' };
   }
 
-  revalidatePath('/dashboard');
-  revalidatePath('/budgets');
+  revalidateWorkspacePaths();
 
   return { success: true, data: { id: data.id } };
 }

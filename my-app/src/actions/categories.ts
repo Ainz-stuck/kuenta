@@ -1,7 +1,7 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { mapDbError } from '@/src/lib/db-errors';
+import { revalidateWorkspacePaths } from '@/src/lib/revalidate';
 import { createClient } from '@/src/lib/supabase/server';
 import {
   createCategorySchema,
@@ -13,13 +13,6 @@ import {
   type UpdateCategoryInput,
 } from '@/src/lib/validators/finance';
 import type { ActionResult, CategoryRow } from '@/src/types/database.types';
-
-function revalidateCategoryPaths(): void {
-  revalidatePath('/dashboard');
-  revalidatePath('/transactions');
-  revalidatePath('/budgets');
-  revalidatePath('/settings');
-}
 
 export async function createCategory(
   input: CreateCategoryInput
@@ -61,7 +54,7 @@ export async function createCategory(
     };
   }
 
-  revalidateCategoryPaths();
+  revalidateWorkspacePaths();
 
   return { success: true, data };
 }
@@ -109,7 +102,7 @@ export async function updateCategory(
     return { success: false, error: 'Category not found or cannot be edited' };
   }
 
-  revalidateCategoryPaths();
+  revalidateWorkspacePaths();
 
   return { success: true, data };
 }
@@ -157,7 +150,7 @@ export async function deleteCategory(
     };
   }
 
-  revalidateCategoryPaths();
+  revalidateWorkspacePaths();
 
   return { success: true, data: { id: data.id } };
 }
