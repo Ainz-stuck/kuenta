@@ -116,7 +116,7 @@ export function ExportCsvButton({
         className={
           disabled
             ? 'inline-flex shrink-0 cursor-not-allowed items-center gap-2 whitespace-nowrap rounded-sm border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-sm font-medium text-zinc-400'
-            : 'inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-sm border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-900 tabular-nums transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60'
+            : 'inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-sm border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-900 tabular-nums shadow-[0_1px_2px_rgba(9,9,11,0.03)] transition-all duration-150 hover:border-zinc-400/80 hover:bg-zinc-50 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60'
         }
       >
         <svg

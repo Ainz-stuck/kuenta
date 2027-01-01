@@ -308,7 +308,7 @@ export function BudgetList({
         <section
           ref={formSectionRef}
           aria-labelledby={`${idPrefix}-form-heading`}
-          className="border-y border-zinc-200 bg-zinc-50/60 px-4 py-4 sm:px-5"
+          className="rounded-md border border-zinc-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(9,9,11,0.03)] sm:p-5"
         >
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
             <h2
@@ -444,7 +444,7 @@ export function BudgetList({
                   <button
                     type="submit"
                     disabled={isSaving}
-                    className="flex-1 rounded-sm bg-emerald-900 px-3.5 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="flex-1 rounded-sm bg-emerald-900 px-3.5 py-2 text-sm font-medium text-white shadow-[0_1px_2px_rgba(6,78,59,0.2)] transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {isSaving
                       ? 'Saving...'
@@ -457,7 +457,7 @@ export function BudgetList({
                       type="button"
                       onClick={handleCancelEdit}
                       disabled={isSaving}
-                      className="rounded-sm border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-800 transition-colors duration-150 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
+                      className="rounded-sm border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-800 transition-all duration-150 hover:bg-zinc-50 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
                     >
                       Cancel
                     </button>
@@ -507,7 +507,7 @@ export function BudgetList({
             compact ? (
               <Link
                 href={`/budgets?month=${encodeURIComponent(month)}`}
-                className="inline-flex items-center rounded-sm border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-900 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                className="inline-flex items-center rounded-sm border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-900 transition-all duration-150 hover:bg-zinc-50 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
               >
                 Set monthly budgets
               </Link>
@@ -515,7 +515,7 @@ export function BudgetList({
           }
         />
       ) : (
-        <ul className="divide-y divide-zinc-200 border-y border-zinc-200">
+        <ul className="divide-y divide-zinc-200/80 overflow-hidden rounded-md border border-zinc-200/90 bg-white shadow-[0_1px_2px_rgba(9,9,11,0.03)]">
           {budgets.map((budget) => {
             const thresholdPct = Math.min(
               Math.max(budget.alert_threshold_pct ?? 80, 1),
@@ -546,6 +546,12 @@ export function BudgetList({
                 : status === 'warning'
                   ? `Reached ${thresholdPct}% alert threshold`
                   : `Alert tick at ${thresholdPct}%`;
+            const statusAccentClass =
+              status === 'exceeded'
+                ? 'border-l-2 border-l-red-700'
+                : status === 'warning'
+                  ? 'border-l-2 border-l-amber-500'
+                  : 'border-l-2 border-l-transparent';
 
             return (
               <li
@@ -556,14 +562,12 @@ export function BudgetList({
                     setConfirmDeleteId(null);
                   }
                 }}
-                className={`py-3.5 transition-colors duration-150 ${
-                  compact ? 'px-0' : 'px-2 sm:px-3'
-                } ${
+                className={`px-4 py-3.5 transition-colors duration-150 ${statusAccentClass} ${
                   isRowConfirming
                     ? 'bg-red-50/50'
                     : isRowEditing
                       ? 'bg-zinc-50'
-                      : ''
+                      : 'hover:bg-zinc-50/60'
                 }`}
               >
                 <div className="flex flex-col gap-2">
@@ -612,7 +616,7 @@ export function BudgetList({
                                 }
                                 disabled={isBusy}
                                 aria-label={`Confirm delete ${budget.category_name} budget`}
-                                className="rounded-sm border border-red-300 bg-red-700 px-2 py-0.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="rounded-sm border border-red-300 bg-red-700 px-2 py-0.5 text-xs font-medium text-white transition-all duration-150 hover:bg-red-800 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 {isRowDeleting ? 'Deleting...' : 'Confirm'}
                               </button>
@@ -620,7 +624,7 @@ export function BudgetList({
                                 type="button"
                                 onClick={() => setConfirmDeleteId(null)}
                                 disabled={isBusy}
-                                className="rounded-sm border border-zinc-300 bg-white px-2 py-0.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="rounded-sm border border-zinc-300 bg-white px-2 py-0.5 text-xs font-medium text-zinc-700 transition-all duration-150 hover:bg-zinc-50 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 Cancel
                               </button>
@@ -633,7 +637,7 @@ export function BudgetList({
                                 disabled={isBusy}
                                 aria-label={`Edit ${budget.category_name} budget`}
                                 aria-pressed={isRowEditing}
-                                className="rounded-sm px-2 py-0.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="rounded-sm px-2 py-0.5 text-xs font-medium text-zinc-700 transition-all duration-150 hover:bg-zinc-100 hover:text-zinc-950 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 Edit
                               </button>
@@ -645,7 +649,7 @@ export function BudgetList({
                                 }}
                                 disabled={isBusy}
                                 aria-label={`Delete ${budget.category_name} budget`}
-                                className="rounded-sm px-2 py-0.5 text-xs font-medium text-red-700 transition-colors duration-150 hover:bg-red-50 hover:text-red-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="rounded-sm px-2 py-0.5 text-xs font-medium text-red-700 transition-all duration-150 hover:bg-red-50 hover:text-red-900 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 Delete
                               </button>

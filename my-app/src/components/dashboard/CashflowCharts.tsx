@@ -203,6 +203,10 @@ export function CashflowCharts({
   const activeMonthNet = activeMonthPoint
     ? activeMonthPoint.incomeMinor - activeMonthPoint.expenseMinor
     : 0;
+  const activeMonthSavingsRate =
+    activeMonthPoint && activeMonthPoint.incomeMinor > 0
+      ? Math.round((activeMonthNet / activeMonthPoint.incomeMinor) * 100)
+      : null;
 
   // SVG bar geometry (compact axis labels prevent clipping for large PHP values)
   const svgWidth = 540;
@@ -249,7 +253,7 @@ export function CashflowCharts({
             description="Log an expense with Quick add to see how spending splits across categories. Wallet-to-wallet transfers are excluded."
           />
         ) : (
-          <div className="border-y border-zinc-200 py-5">
+          <div className="rounded-md border border-zinc-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(9,9,11,0.03)]">
             <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-start">
               <div className="relative h-44 w-44 shrink-0">
                 <svg
@@ -349,7 +353,7 @@ export function CashflowCharts({
                 </div>
               </div>
 
-              <ul className="w-full min-w-0 flex-1 divide-y divide-zinc-200 border-t border-zinc-200 sm:border-t-0">
+              <ul className="w-full min-w-0 flex-1 divide-y divide-zinc-200/80 border-t border-zinc-200/80 sm:border-t-0">
                 {donutSegments.map((seg) => {
                   const isActive = activeCategoryKey === seg.key;
                   const isPinned = pinnedCategoryKey === seg.key;
@@ -367,8 +371,10 @@ export function CashflowCharts({
                         onMouseLeave={() => setHoveredCategoryKey(null)}
                         onFocus={() => setHoveredCategoryKey(seg.key)}
                         onBlur={() => setHoveredCategoryKey(null)}
-                        className={`flex w-full items-center justify-between gap-2 rounded-sm px-1.5 py-2 text-left text-xs transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 ${
-                          isActive ? 'bg-zinc-100/80' : 'hover:bg-zinc-50/70'
+                        className={`flex w-full items-center justify-between gap-2 rounded-sm px-2 py-2 text-left text-xs transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 ${
+                          isActive
+                            ? 'bg-emerald-50/60 ring-1 ring-inset ring-emerald-900/15'
+                            : 'hover:bg-zinc-50'
                         }`}
                       >
                         <span className="flex min-w-0 flex-1 items-center gap-2">
@@ -433,7 +439,7 @@ export function CashflowCharts({
             description="Record income or expenses with Quick add to compare monthly inflows against spending over the 6-month window. Transfers are excluded."
           />
         ) : (
-          <div className="border-y border-zinc-200 py-4">
+          <div className="rounded-md border border-zinc-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(9,9,11,0.03)]">
             <div className="overflow-x-auto">
               <svg
                 viewBox={`0 0 ${svgWidth} ${svgHeight}`}
@@ -504,9 +510,10 @@ export function CashflowCharts({
                         width={Math.max(groupWidth - 6, 0)}
                         height={plotHeight}
                         fill={isFocused ? '#f4f4f5' : 'transparent'}
-                        stroke={isFocused ? '#e4e4e7' : 'none'}
+                        stroke={isFocused ? '#d4d4d8' : 'none'}
                         strokeWidth="1"
-                        rx="2"
+                        rx="3"
+                        className="transition-colors duration-150 motion-reduce:transition-none"
                       />
 
                       {point.incomeMinor > 0 && (
@@ -516,7 +523,10 @@ export function CashflowCharts({
                           width={barWidth}
                           height={Math.max(incomeHeight, 2)}
                           fill="#065f46"
-                          rx="1.5"
+                          rx="2"
+                          className={`transition-opacity duration-150 motion-reduce:transition-none ${
+                            isFocused ? 'opacity-100' : 'opacity-85 hover:opacity-100'
+                          }`}
                         >
                           <title>
                             {point.label} Income:{' '}
@@ -532,7 +542,10 @@ export function CashflowCharts({
                           width={barWidth}
                           height={Math.max(expenseHeight, 2)}
                           fill="#3f3f46"
-                          rx="1.5"
+                          rx="2"
+                          className={`transition-opacity duration-150 motion-reduce:transition-none ${
+                            isFocused ? 'opacity-100' : 'opacity-85 hover:opacity-100'
+                          }`}
                         >
                           <title>
                             {point.label} Expense:{' '}
@@ -561,7 +574,7 @@ export function CashflowCharts({
 
             {/* Keyboard-accessible month selector & tabular readout strip */}
             {activeMonthPoint && (
-              <div className="mt-3 border-t border-zinc-200 pt-3">
+              <div className="mt-4 border-t border-zinc-200/80 pt-3">
                 <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
                   <div
                     className="flex flex-wrap items-center gap-1"
@@ -577,7 +590,7 @@ export function CashflowCharts({
                           onClick={() => setFocusedMonth(point.month)}
                           onFocus={() => setFocusedMonth(point.month)}
                           aria-pressed={isActive}
-                          className={`rounded-sm px-2 py-1 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 ${
+                          className={`rounded-sm px-2 py-1 text-xs font-medium transition-all duration-150 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 ${
                             isActive
                               ? 'bg-emerald-900 text-white'
                               : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950'
@@ -589,7 +602,7 @@ export function CashflowCharts({
                     })}
                   </div>
 
-                  <dl className="flex flex-wrap items-center gap-x-5 gap-y-1 tabular-nums">
+                  <dl className="flex flex-wrap items-center gap-x-4 gap-y-1.5 tabular-nums">
                     <div className="flex items-baseline gap-1.5">
                       <dt className="text-zinc-600">Income</dt>
                       <dd>
@@ -630,6 +643,26 @@ export function CashflowCharts({
                         />
                       </dd>
                     </div>
+                    {activeMonthSavingsRate !== null && (
+                      <div className="flex items-center">
+                        <dt className="sr-only">Savings rate</dt>
+                        <dd>
+                          <span
+                            className={`inline-flex items-center rounded-xs border px-1.5 py-0.5 font-mono text-[11px] font-medium leading-none tabular-nums ${
+                              activeMonthSavingsRate < 0
+                                ? 'border-red-200 bg-red-50 text-red-800'
+                                : activeMonthSavingsRate > 0
+                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                                  : 'border-zinc-200 bg-zinc-50 text-zinc-700'
+                            }`}
+                          >
+                            {activeMonthSavingsRate >= 0
+                              ? `${activeMonthSavingsRate}% saved`
+                              : `${Math.abs(activeMonthSavingsRate)}% over`}
+                          </span>
+                        </dd>
+                      </div>
+                    )}
                   </dl>
                 </div>
               </div>

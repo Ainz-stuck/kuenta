@@ -7,7 +7,6 @@ import {
   deleteCategory,
   updateCategory,
 } from '@/src/actions/categories';
-import { EmptyState } from '@/src/components/ui/FinanceChrome';
 import { useToast } from '@/src/components/ui/ToastProvider';
 import type { CategoryType } from '@/src/types/database.types';
 
@@ -79,10 +78,10 @@ function SwatchPicker({
             aria-label={`${swatch.label} (${swatch.hex})`}
             aria-pressed={isSelected}
             title={swatch.label}
-            className={`inline-flex h-7 w-7 items-center justify-center rounded-sm border transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
+            className={`inline-flex h-7 w-7 items-center justify-center rounded-sm border transition-all duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
               isSelected
-                ? 'border-zinc-950 ring-1 ring-zinc-950'
-                : 'border-zinc-300 hover:border-zinc-500'
+                ? 'scale-105 border-zinc-950 ring-2 ring-zinc-950/80 ring-offset-1'
+                : 'border-zinc-950/15 hover:scale-105 hover:border-zinc-950/40'
             }`}
             style={{ backgroundColor: swatch.hex }}
           >
@@ -292,13 +291,13 @@ export function CategoryManager({
   const createNameError = createFieldErrors.name?.[0];
 
   return (
-    <div className="space-y-8">
+    <div className="divide-y divide-zinc-200/80 overflow-hidden rounded-md border border-zinc-200/90 bg-white shadow-[0_1px_2px_rgba(9,9,11,0.03)]">
       {/* Create custom category bar */}
       <form
         onSubmit={handleCreateSubmit}
         noValidate
         aria-busy={isCreating}
-        className="space-y-4 border-y border-zinc-200 bg-zinc-50/60 px-4 py-4 sm:px-5"
+        className="space-y-4 bg-zinc-50/70 p-5 sm:p-6"
       >
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h3 className="text-sm font-semibold text-zinc-950">
@@ -343,8 +342,10 @@ export function CategoryManager({
               }}
               placeholder="e.g. Coffee, Pets, Freelance"
               aria-invalid={Boolean(createNameError)}
-              className={`block h-9 w-full rounded-sm border bg-white px-3 text-base text-zinc-950 placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100 sm:text-sm ${
-                createNameError ? 'border-red-600' : 'border-zinc-300'
+              className={`block h-9 w-full rounded-sm border bg-white px-3 text-base text-zinc-950 shadow-[0_1px_2px_rgba(9,9,11,0.02)] placeholder:text-zinc-500 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100 sm:text-sm ${
+                createNameError
+                  ? 'border-red-600'
+                  : 'border-zinc-300/90 hover:border-zinc-400'
               }`}
             />
           </div>
@@ -364,7 +365,7 @@ export function CategoryManager({
               onChange={(event) =>
                 setNewType(event.target.value as CategoryType)
               }
-              className="block h-9 w-full rounded-sm border border-zinc-300 bg-white px-3 text-base text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100 sm:text-sm"
+              className="block h-9 w-full rounded-sm border border-zinc-300/90 bg-white px-3 text-base text-zinc-950 shadow-[0_1px_2px_rgba(9,9,11,0.02)] transition-colors duration-150 hover:border-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-100 sm:text-sm"
             >
               <option value="expense">Expense</option>
               <option value="income">Income</option>
@@ -375,7 +376,7 @@ export function CategoryManager({
             <button
               type="submit"
               disabled={isBusy}
-              className="inline-flex h-9 w-full items-center justify-center rounded-sm bg-emerald-900 px-3.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex h-9 w-full items-center justify-center rounded-sm bg-emerald-900 px-3.5 text-sm font-medium text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100"
             >
               {isCreating ? 'Adding…' : 'Add category'}
             </button>
@@ -396,12 +397,12 @@ export function CategoryManager({
       </form>
 
       {/* Custom categories list */}
-      <div className="space-y-3">
+      <div className="space-y-3 p-5 sm:p-6">
         <div className="flex items-baseline justify-between gap-2">
           <h3 className="text-sm font-semibold text-zinc-950">
             Your custom categories
           </h3>
-          <span className="text-xs tabular-nums text-zinc-600">
+          <span className="font-mono text-xs tabular-nums text-zinc-600">
             {customCategories.length}{' '}
             {customCategories.length === 1 ? 'category' : 'categories'}
           </span>
@@ -417,13 +418,17 @@ export function CategoryManager({
         ) : null}
 
         {customCategories.length === 0 ? (
-          <EmptyState
-            compact
-            title="No custom categories yet"
-            description="Create a custom Expense or Income category above to organize spending beyond Kuenta's built-in presets."
-          />
+          <div className="rounded-sm border border-dashed border-zinc-200 bg-zinc-50/50 px-4 py-8 text-center">
+            <p className="text-sm font-medium text-zinc-950">
+              No custom categories yet
+            </p>
+            <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-zinc-600">
+              Create a custom Expense or Income category above to organize
+              spending beyond Kuenta&apos;s built-in presets.
+            </p>
+          </div>
         ) : (
-          <ul className="divide-y divide-zinc-200 border-y border-zinc-200">
+          <ul className="divide-y divide-zinc-200/80 border-t border-zinc-200/80">
             {customCategories.map((category) => {
               const isEditing = editingId === category.id;
               const isConfirming = confirmDeleteId === category.id;
@@ -507,7 +512,7 @@ export function CategoryManager({
                           <button
                             type="submit"
                             disabled={isBusy}
-                            className="inline-flex h-8 items-center justify-center rounded-sm bg-emerald-900 px-3 text-xs font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
+                            className="inline-flex h-8 items-center justify-center rounded-sm bg-emerald-900 px-3 text-xs font-medium text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
                           >
                             {isRowBusy ? 'Saving…' : 'Save'}
                           </button>
@@ -515,7 +520,7 @@ export function CategoryManager({
                             type="button"
                             disabled={isBusy}
                             onClick={cancelEdit}
-                            className="inline-flex h-8 items-center justify-center rounded-sm border border-zinc-300 bg-white px-3 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
+                            className="inline-flex h-8 items-center justify-center rounded-sm border border-zinc-300/90 bg-white px-3 text-xs font-medium text-zinc-700 transition-all duration-150 hover:border-zinc-400 hover:bg-zinc-50 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
                           >
                             Cancel
                           </button>
@@ -579,7 +584,7 @@ export function CategoryManager({
                               type="button"
                               disabled={isBusy}
                               onClick={() => handleConfirmDelete(category)}
-                              className="inline-flex h-8 items-center justify-center rounded-sm border border-red-300 bg-red-700 px-3 text-xs font-medium text-white transition-colors duration-150 hover:bg-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-2 disabled:opacity-50"
+                              className="inline-flex h-8 items-center justify-center rounded-sm border border-red-300 bg-red-700 px-3 text-xs font-medium text-white transition-all duration-150 hover:bg-red-800 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-2 disabled:opacity-50"
                             >
                               {isRowBusy ? 'Deleting…' : 'Confirm'}
                             </button>
@@ -587,7 +592,7 @@ export function CategoryManager({
                               type="button"
                               disabled={isBusy}
                               onClick={() => setConfirmDeleteId(null)}
-                              className="inline-flex h-8 items-center justify-center rounded-sm border border-zinc-300 bg-white px-3 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
+                              className="inline-flex h-8 items-center justify-center rounded-sm border border-zinc-300/90 bg-white px-3 text-xs font-medium text-zinc-700 transition-all duration-150 hover:border-zinc-400 hover:bg-zinc-50 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
                             >
                               Cancel
                             </button>
@@ -604,15 +609,15 @@ export function CategoryManager({
       </div>
 
       {/* Built-in preset categories (read-only) */}
-      <div className="space-y-3">
+      <div className="space-y-4 p-5 sm:p-6">
         <div className="flex items-baseline justify-between gap-2">
           <h3 className="text-sm font-semibold text-zinc-950">
             Built-in preset categories
           </h3>
-          <span className="text-xs text-zinc-600">Read-only</span>
+          <span className="font-mono text-[11px] text-zinc-600">Read-only</span>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 border-y border-zinc-200 py-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <div className="space-y-2">
             <p className="text-xs font-medium text-zinc-600">
               Expense ({presetExpense.length})

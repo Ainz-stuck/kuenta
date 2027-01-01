@@ -100,7 +100,7 @@ function buildFilterQueryString(params: {
 
 function LedgerSkeleton() {
   return (
-    <div className="min-h-screen bg-white text-zinc-950">
+    <div className="min-h-screen bg-[#fafaf9] text-zinc-950">
       <AppHeader
         activePage="transactions"
         showSignOut={false}
@@ -116,24 +116,24 @@ function LedgerSkeleton() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="space-y-2">
             <div className="h-7 w-28 animate-pulse rounded-sm bg-zinc-200" />
-            <div className="h-4 w-56 animate-pulse rounded-sm bg-zinc-100" />
+            <div className="h-4 w-56 animate-pulse rounded-sm bg-zinc-200/60" />
           </div>
-          <div className="h-9 w-32 animate-pulse rounded-sm bg-zinc-100" />
+          <div className="h-9 w-32 animate-pulse rounded-sm bg-zinc-200/70" />
         </div>
 
-        <div className="mt-6 grid grid-cols-1 gap-3 border-y border-zinc-200 bg-zinc-50/70 px-4 py-4 sm:grid-cols-2 sm:px-5 lg:grid-cols-12">
-          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-3" />
-          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-2" />
-          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-2" />
-          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-2" />
-          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-2" />
-          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-white lg:col-span-1" />
+        <div className="mt-6 grid grid-cols-1 gap-3 rounded-md border border-zinc-200/90 bg-white px-4 py-4 shadow-[0_1px_2px_rgba(9,9,11,0.03)] sm:grid-cols-2 sm:px-5 lg:grid-cols-12">
+          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-zinc-50 lg:col-span-3" />
+          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-zinc-50 lg:col-span-2" />
+          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-zinc-50 lg:col-span-2" />
+          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-zinc-50 lg:col-span-2" />
+          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-zinc-50 lg:col-span-2" />
+          <div className="h-9 min-w-0 animate-pulse rounded-sm border border-zinc-200 bg-zinc-50 lg:col-span-1" />
         </div>
 
         <div
           aria-busy="true"
           aria-label="Loading ledger transactions"
-          className="mt-6 divide-y divide-zinc-200 border-y border-zinc-200"
+          className="mt-6 divide-y divide-zinc-200/80 overflow-hidden rounded-md border border-zinc-200/90 bg-white shadow-[0_1px_2px_rgba(9,9,11,0.03)]"
         >
           {Array.from({ length: 8 }).map((_, idx) => (
             <div
@@ -446,7 +446,7 @@ async function LedgerWorkspace({
   );
 
   return (
-    <div className="min-h-screen bg-white text-zinc-950">
+    <div className="min-h-screen bg-[#fafaf9] text-zinc-950">
       <AppHeader
         activePage="transactions"
         month={month || undefined}
@@ -477,8 +477,10 @@ async function LedgerWorkspace({
                   : totalCount === 1
                     ? '1 entry'
                     : `${totalCount} entries`}
-                {` · ${timeZone}`}
               </p>
+              <span className="inline-flex items-center rounded-xs border border-zinc-200/90 bg-white px-1.5 py-0.5 font-mono text-[11px] leading-none text-zinc-600">
+                {timeZone}
+              </span>
               {hasActiveFilters && (
                 <>
                   <span aria-hidden="true" className="text-zinc-300">
@@ -502,13 +504,13 @@ async function LedgerWorkspace({
           />
         </div>
 
-        {/* Flat hairline filter bar with cross-browser Month + Year selects */}
+        {/* Crisp white hairline filter bar with cross-browser Month + Year selects */}
         <form
           key={currentHref}
           method="get"
           action="/transactions"
           aria-label="Filter transactions"
-          className="mt-6 border-y border-zinc-200 bg-zinc-50/70 px-4 py-4 sm:px-5"
+          className="mt-6 rounded-md border border-zinc-200/90 bg-white px-4 py-4 shadow-[0_1px_2px_rgba(9,9,11,0.03)] sm:px-5"
         >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
             <div className="min-w-0 lg:col-span-3">
@@ -651,7 +653,7 @@ async function LedgerWorkspace({
             <div className="flex min-w-0 items-end lg:col-span-1">
               <button
                 type="submit"
-                className="inline-flex h-9 w-full items-center justify-center whitespace-nowrap rounded-sm bg-emerald-900 px-2.5 py-1.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                className="inline-flex h-9 w-full items-center justify-center whitespace-nowrap rounded-sm bg-emerald-900 px-2.5 py-1.5 text-sm font-medium text-white shadow-[0_1px_2px_rgba(6,78,59,0.2)] transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
               >
                 Filter
               </button>
@@ -695,7 +697,7 @@ async function LedgerWorkspace({
 
         <div className="mt-6">
           {txRes.error ? (
-            <div className="border-y border-zinc-200 bg-zinc-50/50 px-4 py-8 text-center text-sm text-zinc-600">
+            <div className="rounded-md border border-zinc-200/90 bg-white px-4 py-8 text-center text-sm text-zinc-600 shadow-[0_1px_2px_rgba(9,9,11,0.03)]">
               Ledger entries could not be loaded. Use Retry above to try again.
             </div>
           ) : (
@@ -733,7 +735,7 @@ async function LedgerWorkspace({
                     ...activeFilters,
                     page: currentPage - 1,
                   })}`}
-                  className="inline-flex items-center gap-1 rounded-sm border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-900 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                  className="inline-flex items-center gap-1 rounded-sm border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-900 shadow-[0_1px_2px_rgba(9,9,11,0.03)] transition-all duration-150 hover:bg-zinc-50 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
                 >
                   Previous
                 </Link>
@@ -756,7 +758,7 @@ async function LedgerWorkspace({
                     ...activeFilters,
                     page: currentPage + 1,
                   })}`}
-                  className="inline-flex items-center gap-1 rounded-sm border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-900 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                  className="inline-flex items-center gap-1 rounded-sm border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-900 shadow-[0_1px_2px_rgba(9,9,11,0.03)] transition-all duration-150 hover:bg-zinc-50 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
                 >
                   Next
                 </Link>

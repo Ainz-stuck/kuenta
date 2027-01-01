@@ -269,7 +269,7 @@ export function WalletGrid({
           onClick={handleToggleAdd}
           aria-expanded={isAdding}
           disabled={isPending}
-          className="inline-flex items-center gap-1.5 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-900 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-900 shadow-[0_1px_2px_rgba(9,9,11,0.03)] transition-all duration-150 hover:border-zinc-400/80 hover:bg-zinc-50 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <svg
             className="h-3.5 w-3.5"
@@ -294,7 +294,7 @@ export function WalletGrid({
       {isAdding && (
         <form
           onSubmit={handleCreateSubmit}
-          className="mb-4 border-y border-zinc-200 bg-zinc-50 px-4 py-4"
+          className="mb-4 rounded-md border border-zinc-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(9,9,11,0.03)]"
           noValidate
         >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
@@ -386,14 +386,14 @@ export function WalletGrid({
               type="button"
               onClick={handleToggleAdd}
               disabled={isPending}
-              className="rounded-sm border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
+              className="rounded-sm border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition-all duration-150 hover:bg-zinc-50 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isPending}
-              className="rounded-sm bg-emerald-900 px-3 py-1.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-sm bg-emerald-900 px-3 py-1.5 text-xs font-medium text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isPending ? 'Saving...' : 'Save wallet'}
             </button>
@@ -427,7 +427,7 @@ export function WalletGrid({
               <button
                 type="button"
                 onClick={() => setIsAdding(true)}
-                className="inline-flex items-center gap-1.5 rounded-sm bg-emerald-900 px-3 py-1.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                className="inline-flex items-center gap-1.5 rounded-sm bg-emerald-900 px-3 py-1.5 text-xs font-medium text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
               >
                 Add your first wallet
               </button>
@@ -435,8 +435,8 @@ export function WalletGrid({
           }
         />
       ) : (
-        <div className="border-y border-zinc-200">
-          <ul className="divide-y divide-zinc-200">
+        <div className="overflow-hidden rounded-md border border-zinc-200/90 bg-white shadow-[0_1px_2px_rgba(9,9,11,0.03)]">
+          <ul className="divide-y divide-zinc-200/80">
             {wallets.map((wallet) => {
               const isRowBusy = isPending && busyWalletId === wallet.id;
               const isEditing = editingId === wallet.id;
@@ -446,7 +446,7 @@ export function WalletGrid({
               return (
                 <li
                   key={wallet.id}
-                  className="px-2 py-3 transition-colors duration-150 hover:bg-zinc-50/70"
+                  className="px-4 py-3 transition-colors duration-150 hover:bg-zinc-50/80"
                 >
                   {isEditing ? (
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
@@ -483,7 +483,7 @@ export function WalletGrid({
                         <button
                           type="submit"
                           disabled={isRowBusy}
-                          className="min-h-9 rounded-sm bg-emerald-900 px-2.5 py-1.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:py-1"
+                          className="min-h-9 rounded-sm bg-emerald-900 px-2.5 py-1.5 text-xs font-medium text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:py-1"
                         >
                           {isRowBusy ? 'Saving...' : 'Save'}
                         </button>
@@ -491,7 +491,7 @@ export function WalletGrid({
                           type="button"
                           onClick={cancelRename}
                           disabled={isRowBusy}
-                          className="min-h-9 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
+                          className="min-h-9 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-all duration-150 hover:bg-zinc-100 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
                         >
                           Cancel
                         </button>
@@ -509,7 +509,9 @@ export function WalletGrid({
                       <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                         <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
                           <div className="flex min-w-0 items-center gap-2.5">
-                            <WalletTypeIcon type={wallet.type} />
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border border-zinc-200/80 bg-zinc-50">
+                              <WalletTypeIcon type={wallet.type} />
+                            </span>
                             <span className="truncate text-sm font-medium text-zinc-950">
                               {wallet.name}
                             </span>
@@ -533,7 +535,7 @@ export function WalletGrid({
                                 type="button"
                                 onClick={() => handleArchiveConfirm(wallet.id)}
                                 disabled={isRowBusy}
-                                className="min-h-9 rounded-sm border border-red-300 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-900 transition-colors duration-150 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
+                                className="min-h-9 rounded-sm border border-red-300 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-900 transition-all duration-150 hover:bg-red-100 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
                               >
                                 {isRowBusy ? 'Archiving...' : 'Confirm archive'}
                               </button>
@@ -541,7 +543,7 @@ export function WalletGrid({
                                 type="button"
                                 onClick={() => setConfirmArchiveId(null)}
                                 disabled={isRowBusy}
-                                className="min-h-9 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
+                                className="min-h-9 rounded-sm border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-all duration-150 hover:bg-zinc-100 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
                               >
                                 Cancel
                               </button>
@@ -552,7 +554,7 @@ export function WalletGrid({
                                 type="button"
                                 onClick={() => startRename(wallet)}
                                 disabled={isPending}
-                                className="min-h-9 rounded-sm px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
+                                className="min-h-9 rounded-sm px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-all duration-150 hover:bg-zinc-100 hover:text-zinc-950 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
                                 aria-label={`Rename ${wallet.name}`}
                               >
                                 Rename
@@ -565,7 +567,7 @@ export function WalletGrid({
                                   setConfirmArchiveId(wallet.id);
                                 }}
                                 disabled={isPending}
-                                className="min-h-9 rounded-sm px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-red-50 hover:text-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
+                                className="min-h-9 rounded-sm px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-all duration-150 hover:bg-red-50 hover:text-red-800 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
                                 aria-label={`Archive ${wallet.name}`}
                               >
                                 Archive
@@ -594,7 +596,7 @@ export function WalletGrid({
             })}
           </ul>
 
-          <div className="flex items-center justify-between border-t border-zinc-200 bg-zinc-50 px-2 py-2.5 text-xs">
+          <div className="flex items-center justify-between border-t border-zinc-200/80 bg-zinc-50/80 px-4 py-2.5 text-xs">
             <span className="font-medium text-zinc-700">
               Total across {wallets.length}{' '}
               {wallets.length === 1 ? 'wallet' : 'wallets'}
@@ -610,13 +612,13 @@ export function WalletGrid({
       )}
 
       {archivedWallets.length > 0 && (
-        <div className="mt-4">
+        <div className="mt-3">
           <button
             type="button"
             onClick={() => setShowArchived((prev) => !prev)}
             aria-expanded={showArchived}
             aria-controls="archived-wallets-panel"
-            className="inline-flex items-center gap-1.5 rounded-sm px-1.5 py-1 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+            className="inline-flex items-center gap-1.5 rounded-sm px-2 py-1 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-zinc-200/60 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
           >
             <svg
               className={`h-3.5 w-3.5 transition-transform duration-150 motion-reduce:transition-none ${
@@ -640,9 +642,9 @@ export function WalletGrid({
           {showArchived && (
             <div
               id="archived-wallets-panel"
-              className="mt-2 border-y border-zinc-200 bg-zinc-50/50"
+              className="mt-2 overflow-hidden rounded-md border border-zinc-200/90 bg-white shadow-[0_1px_2px_rgba(9,9,11,0.03)]"
             >
-              <ul className="divide-y divide-zinc-200">
+              <ul className="divide-y divide-zinc-200/80">
                 {archivedWallets.map((wallet) => {
                   const isRowBusy = isPending && busyWalletId === wallet.id;
                   const isNegative = wallet.balance_minor < 0;
@@ -650,15 +652,17 @@ export function WalletGrid({
                   return (
                     <li
                       key={wallet.id}
-                      className="flex flex-col gap-1.5 px-2 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+                      className="flex flex-col gap-1.5 px-4 py-2.5 transition-colors duration-150 hover:bg-zinc-50/70 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                     >
                       <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
                         <div className="flex min-w-0 items-center gap-2.5">
-                          <WalletTypeIcon type={wallet.type} />
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm border border-zinc-200/70 bg-zinc-50 opacity-80">
+                            <WalletTypeIcon type={wallet.type} />
+                          </span>
                           <span className="truncate text-sm font-medium text-zinc-700">
                             {wallet.name}
                           </span>
-                          <span className="shrink-0 rounded-xs border border-zinc-200 bg-white px-1.5 py-0.5 text-[11px] font-medium leading-none text-zinc-600">
+                          <span className="shrink-0 rounded-xs border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[11px] font-medium leading-none text-zinc-600">
                             {WALLET_TYPE_LABELS[wallet.type]}
                           </span>
                         </div>
@@ -677,7 +681,7 @@ export function WalletGrid({
                           onClick={() => handleRestore(wallet.id)}
                           disabled={isPending}
                           aria-label={`Restore ${wallet.name}`}
-                          className="min-h-9 rounded-sm border border-zinc-300 bg-white px-2.5 py-1 text-xs font-medium text-zinc-800 transition-colors duration-150 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0"
+                          className="min-h-9 rounded-sm border border-zinc-300 bg-white px-2.5 py-1 text-xs font-medium text-zinc-800 transition-all duration-150 hover:bg-zinc-50 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0"
                         >
                           {isRowBusy ? 'Restoring...' : 'Restore'}
                         </button>

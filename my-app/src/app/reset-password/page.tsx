@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BrandMark } from '@/src/components/ui/FinanceChrome';
+import { AuthShell } from '@/src/components/auth/AuthShell';
 import { useToast } from '@/src/components/ui/ToastProvider';
 import { createClient } from '@/src/lib/supabase/client';
 
@@ -148,218 +148,195 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-white font-sans text-zinc-950">
-      <header className="border-b border-zinc-200 bg-zinc-50">
-        <div className="mx-auto flex h-14 max-w-6xl items-center px-4 sm:px-6">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 rounded-sm text-base font-semibold tracking-tight text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-          >
-            <BrandMark />
-            <span>Kuenta</span>
-          </Link>
+    <AuthShell
+      title="Choose a new password"
+      subtitle="Set a new password with at least 8 characters for your Kuenta account."
+    >
+      {sessionState === 'checking' ? (
+        <div
+          aria-busy="true"
+          className="space-y-4 border-t border-zinc-200 pt-6"
+        >
+          <div className="h-11 w-full animate-pulse rounded-sm bg-zinc-100 motion-reduce:animate-none" />
+          <div className="h-11 w-full animate-pulse rounded-sm bg-zinc-100 motion-reduce:animate-none" />
+          <div className="h-11 w-full animate-pulse rounded-sm bg-zinc-200 motion-reduce:animate-none" />
         </div>
-      </header>
-
-      <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-10 sm:px-6 sm:py-16">
-        <div className="w-full space-y-6">
-          <div className="space-y-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-zinc-950">
-              Choose a new password
-            </h1>
-            <p className="text-sm leading-6 text-zinc-600">
-              Set a new password with at least 8 characters for your Kuenta
-              account.
-            </p>
+      ) : sessionState === 'missing' ? (
+        <div className="space-y-5 border-t border-zinc-200 pt-6">
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-sm border border-red-200 bg-red-50 px-3.5 py-3 text-sm leading-5 text-red-900"
+          >
+            <svg
+              className="mt-0.5 h-4 w-4 shrink-0 text-red-700"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.75}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" x2="12" y1="8" y2="12" />
+              <line x1="12" x2="12.01" y1="16" y2="16" />
+            </svg>
+            <span>
+              Your password reset link is invalid or has expired. Request a new
+              reset email to continue.
+            </span>
           </div>
 
-          {sessionState === 'checking' ? (
-            <div
-              aria-busy="true"
-              className="space-y-4 border-t border-zinc-200 pt-6"
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href="/forgot-password"
+              className="inline-flex h-11 items-center justify-center rounded-sm bg-emerald-900 px-4 text-sm font-medium text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
             >
-              <div className="h-11 w-full animate-pulse rounded-sm bg-zinc-100 motion-reduce:animate-none" />
-              <div className="h-11 w-full animate-pulse rounded-sm bg-zinc-100 motion-reduce:animate-none" />
-              <div className="h-11 w-full animate-pulse rounded-sm bg-zinc-200 motion-reduce:animate-none" />
-            </div>
-          ) : sessionState === 'missing' ? (
-            <div className="space-y-5 border-t border-zinc-200 pt-6">
-              <div
-                role="alert"
-                className="flex items-start gap-2.5 rounded-sm border border-red-200 bg-red-50 px-3.5 py-3 text-sm leading-5 text-red-900"
-              >
-                <svg
-                  className="mt-0.5 h-4 w-4 shrink-0 text-red-700"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={1.75}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="12" cy="12" r="10" />
-                  <line x1="12" x2="12" y1="8" y2="12" />
-                  <line x1="12" x2="12.01" y1="16" y2="16" />
-                </svg>
-                <span>
-                  Your password reset link is invalid or has expired. Request a
-                  new reset email to continue.
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <Link
-                  href="/forgot-password"
-                  className="inline-flex h-11 items-center justify-center rounded-sm bg-emerald-900 px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-                >
-                  Request new link
-                </Link>
-                <Link
-                  href="/login"
-                  className="inline-flex h-11 items-center justify-center rounded-sm border border-zinc-300 bg-white px-4 text-sm font-medium text-zinc-950 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
-                >
-                  Back to sign in
-                </Link>
-              </div>
-            </div>
-          ) : (
-            <form
-              onSubmit={handleSubmit}
-              noValidate
-              aria-busy={isSubmitting}
-              className="space-y-5"
+              Request new link
+            </Link>
+            <Link
+              href="/login"
+              className="inline-flex h-11 items-center justify-center rounded-sm border border-zinc-300/90 bg-white px-4 text-sm font-medium text-zinc-950 transition-all duration-150 hover:border-zinc-400 hover:bg-zinc-50 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
             >
-              {formError ? (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2.5 rounded-sm border border-red-200 bg-red-50 px-3.5 py-3 text-sm leading-5 text-red-900"
-                >
-                  <svg
-                    className="mt-0.5 h-4 w-4 shrink-0 text-red-700"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={1.75}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <circle cx="12" cy="12" r="10" />
-                    <line x1="12" x2="12" y1="8" y2="12" />
-                    <line x1="12" x2="12.01" y1="16" y2="16" />
-                  </svg>
-                  <span>{formError}</span>
-                </div>
-              ) : null}
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor={passwordId}
-                  className="block text-sm font-medium text-zinc-950"
-                >
-                  New password
-                </label>
-                <div className="relative">
-                  <input
-                    ref={passwordInputRef}
-                    id={passwordId}
-                    name="password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    required
-                    minLength={8}
-                    disabled={isSubmitting}
-                    value={password}
-                    onChange={(event) => {
-                      setPassword(event.target.value);
-                      if (passwordError) setPasswordError(null);
-                      if (formError) setFormError(null);
-                    }}
-                    placeholder="Minimum 8 characters"
-                    aria-invalid={passwordError ? true : undefined}
-                    aria-describedby={passwordError ? passwordErrorId : undefined}
-                    className={`block h-11 w-full rounded-sm border bg-white pr-20 pl-3 text-base text-zinc-950 placeholder:text-zinc-500 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm ${
-                      passwordError
-                        ? 'border-red-600 hover:border-red-700'
-                        : 'border-zinc-300 hover:border-zinc-400'
-                    }`}
-                  />
-                  <button
-                    type="button"
-                    disabled={isSubmitting}
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-pressed={showPassword}
-                    aria-controls={passwordId}
-                    className="absolute inset-y-1 right-1 inline-flex min-w-14 items-center justify-center rounded-sm px-2.5 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
-                  >
-                    {showPassword ? 'Hide' : 'Show'}
-                  </button>
-                </div>
-                {passwordError ? (
-                  <p
-                    id={passwordErrorId}
-                    role="alert"
-                    className="text-xs font-medium leading-5 text-red-700"
-                  >
-                    {passwordError}
-                  </p>
-                ) : null}
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor={confirmId}
-                  className="block text-sm font-medium text-zinc-950"
-                >
-                  Confirm new password
-                </label>
-                <input
-                  ref={confirmInputRef}
-                  id={confirmId}
-                  name="confirmPassword"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  required
-                  minLength={8}
-                  disabled={isSubmitting}
-                  value={confirmPassword}
-                  onChange={(event) => {
-                    setConfirmPassword(event.target.value);
-                    if (confirmError) setConfirmError(null);
-                    if (formError) setFormError(null);
-                  }}
-                  placeholder="Re-enter your new password"
-                  aria-invalid={confirmError ? true : undefined}
-                  aria-describedby={confirmError ? confirmErrorId : undefined}
-                  className={`block h-11 w-full rounded-sm border bg-white px-3 text-base text-zinc-950 placeholder:text-zinc-500 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm ${
-                    confirmError
-                      ? 'border-red-600 hover:border-red-700'
-                      : 'border-zinc-300 hover:border-zinc-400'
-                  }`}
-                />
-                {confirmError ? (
-                  <p
-                    id={confirmErrorId}
-                    role="alert"
-                    className="text-xs font-medium leading-5 text-red-700"
-                  >
-                    {confirmError}
-                  </p>
-                ) : null}
-              </div>
-
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="inline-flex h-11 w-full items-center justify-center rounded-sm bg-emerald-900 px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-emerald-900/70"
-              >
-                {isSubmitting ? 'Updating password…' : 'Update password'}
-              </button>
-            </form>
-          )}
+              Back to sign in
+            </Link>
+          </div>
         </div>
-      </main>
-    </div>
+      ) : (
+        <form
+          onSubmit={handleSubmit}
+          noValidate
+          aria-busy={isSubmitting}
+          className="space-y-5"
+        >
+          {formError ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-sm border border-red-200 bg-red-50 px-3.5 py-3 text-sm leading-5 text-red-900"
+            >
+              <svg
+                className="mt-0.5 h-4 w-4 shrink-0 text-red-700"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.75}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" x2="12" y1="8" y2="12" />
+                <line x1="12" x2="12.01" y1="16" y2="16" />
+              </svg>
+              <span>{formError}</span>
+            </div>
+          ) : null}
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor={passwordId}
+              className="block text-sm font-medium text-zinc-950"
+            >
+              New password
+            </label>
+            <div className="relative">
+              <input
+                ref={passwordInputRef}
+                id={passwordId}
+                name="password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                required
+                minLength={8}
+                disabled={isSubmitting}
+                value={password}
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                  if (passwordError) setPasswordError(null);
+                  if (formError) setFormError(null);
+                }}
+                placeholder="Minimum 8 characters"
+                aria-invalid={passwordError ? true : undefined}
+                aria-describedby={passwordError ? passwordErrorId : undefined}
+                className={`block h-11 w-full rounded-sm border bg-white pr-20 pl-3 text-base text-zinc-950 shadow-[0_1px_2px_rgba(9,9,11,0.02)] placeholder:text-zinc-500 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm ${
+                  passwordError
+                    ? 'border-red-600 hover:border-red-700'
+                    : 'border-zinc-300/90 hover:border-zinc-400'
+                }`}
+              />
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-pressed={showPassword}
+                aria-controls={passwordId}
+                className="absolute inset-y-1 right-1 inline-flex min-w-14 items-center justify-center rounded-sm px-2.5 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
+              >
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            </div>
+            {passwordError ? (
+              <p
+                id={passwordErrorId}
+                role="alert"
+                className="text-xs font-medium leading-5 text-red-700"
+              >
+                {passwordError}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor={confirmId}
+              className="block text-sm font-medium text-zinc-950"
+            >
+              Confirm new password
+            </label>
+            <input
+              ref={confirmInputRef}
+              id={confirmId}
+              name="confirmPassword"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="new-password"
+              required
+              minLength={8}
+              disabled={isSubmitting}
+              value={confirmPassword}
+              onChange={(event) => {
+                setConfirmPassword(event.target.value);
+                if (confirmError) setConfirmError(null);
+                if (formError) setFormError(null);
+              }}
+              placeholder="Re-enter your new password"
+              aria-invalid={confirmError ? true : undefined}
+              aria-describedby={confirmError ? confirmErrorId : undefined}
+              className={`block h-11 w-full rounded-sm border bg-white px-3 text-base text-zinc-950 shadow-[0_1px_2px_rgba(9,9,11,0.02)] placeholder:text-zinc-500 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm ${
+                confirmError
+                  ? 'border-red-600 hover:border-red-700'
+                  : 'border-zinc-300/90 hover:border-zinc-400'
+              }`}
+            />
+            {confirmError ? (
+              <p
+                id={confirmErrorId}
+                role="alert"
+                className="text-xs font-medium leading-5 text-red-700"
+              >
+                {confirmError}
+              </p>
+            ) : null}
+          </div>
+
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="inline-flex h-11 w-full items-center justify-center rounded-sm bg-emerald-900 px-4 text-sm font-medium text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-emerald-900/70 disabled:active:scale-100"
+          >
+            {isSubmitting ? 'Updating password…' : 'Update password'}
+          </button>
+        </form>
+      )}
+    </AuthShell>
   );
 }

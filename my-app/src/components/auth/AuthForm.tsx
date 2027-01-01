@@ -290,7 +290,7 @@ export function AuthForm({ mode, nextPath }: AuthFormProps) {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <Link
               href="/login"
-              className="inline-flex h-11 flex-1 items-center justify-center rounded-sm bg-emerald-900 px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+              className="inline-flex h-11 flex-1 items-center justify-center rounded-sm bg-emerald-900 px-4 text-sm font-medium text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
             >
               Go to sign in
             </Link>
@@ -298,7 +298,7 @@ export function AuthForm({ mode, nextPath }: AuthFormProps) {
               type="button"
               onClick={handleResendVerification}
               disabled={resendStatus === 'sending' || resendCooldown > 0}
-              className="inline-flex h-11 flex-1 items-center justify-center rounded-sm border border-zinc-300 bg-white px-4 text-sm font-medium tabular-nums text-zinc-950 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-500"
+              className="inline-flex h-11 flex-1 items-center justify-center rounded-sm border border-zinc-300/90 bg-white px-4 text-sm font-medium tabular-nums text-zinc-950 transition-all duration-150 hover:border-zinc-400 hover:bg-zinc-50 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-500"
             >
               {resendStatus === 'sending'
                 ? 'Resending…'
@@ -409,10 +409,10 @@ export function AuthForm({ mode, nextPath }: AuthFormProps) {
           placeholder="you@example.com"
           aria-invalid={emailError ? true : undefined}
           aria-describedby={emailDescribedBy}
-          className={`block h-11 w-full rounded-sm border bg-white px-3 text-base text-zinc-950 placeholder:text-zinc-500 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm ${
+          className={`block h-11 w-full rounded-sm border bg-white px-3 text-base text-zinc-950 shadow-[0_1px_2px_rgba(9,9,11,0.02)] placeholder:text-zinc-500 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm ${
             emailError
               ? 'border-red-600 hover:border-red-700'
-              : 'border-zinc-300 hover:border-zinc-400'
+              : 'border-zinc-300/90 hover:border-zinc-400'
           }`}
         />
         {emailError ? (
@@ -468,10 +468,10 @@ export function AuthForm({ mode, nextPath }: AuthFormProps) {
             placeholder={isSignup ? 'Minimum 8 characters' : 'Enter your password'}
             aria-invalid={passwordError ? true : undefined}
             aria-describedby={passwordDescribedBy}
-            className={`block h-11 w-full rounded-sm border bg-white pl-3 pr-24 text-base text-zinc-950 placeholder:text-zinc-500 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm ${
+            className={`block h-11 w-full rounded-sm border bg-white pl-3 pr-24 text-base text-zinc-950 shadow-[0_1px_2px_rgba(9,9,11,0.02)] placeholder:text-zinc-500 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm ${
               passwordError
                 ? 'border-red-600 hover:border-red-700'
-                : 'border-zinc-300 hover:border-zinc-400'
+                : 'border-zinc-300/90 hover:border-zinc-400'
             }`}
           />
 
@@ -542,7 +542,7 @@ export function AuthForm({ mode, nextPath }: AuthFormProps) {
       <button
         type="submit"
         disabled={isSubmitting}
-        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm bg-emerald-900 px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-emerald-900/70"
+        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm bg-emerald-900 px-4 text-sm font-medium text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-emerald-900/70 disabled:active:scale-100"
       >
         {isSubmitting ? (
           <>

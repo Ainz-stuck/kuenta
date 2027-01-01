@@ -121,10 +121,10 @@ export function ToastProvider({
             <div
               key={item.id}
               role="status"
-              className={`pointer-events-auto flex items-start gap-2.5 rounded-sm border bg-white py-2.5 pr-2.5 pl-3 text-sm text-zinc-950 shadow-md transition-opacity duration-150 motion-reduce:transition-none ${
+              className={`kuenta-toast-enter pointer-events-auto flex items-start gap-2.5 rounded-sm border border-zinc-200/90 bg-white py-2.5 pr-2.5 pl-3 text-sm text-zinc-950 shadow-lg ring-1 ring-zinc-950/5 transition-opacity duration-150 motion-reduce:transition-none ${
                 isError
-                  ? 'border-zinc-200 border-l-2 border-l-red-700'
-                  : 'border-zinc-200 border-l-2 border-l-emerald-800'
+                  ? 'border-l-2 border-l-red-700'
+                  : 'border-l-2 border-l-emerald-800'
               }`}
             >
               {isError ? (
@@ -165,7 +165,7 @@ export function ToastProvider({
                 type="button"
                 onClick={() => dismiss(item.id)}
                 aria-label="Dismiss notification"
-                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-zinc-500 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 motion-reduce:transition-none"
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-zinc-500 transition-all duration-150 hover:bg-zinc-100 hover:text-zinc-950 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 motion-reduce:transition-none"
               >
                 <svg
                   className="h-3.5 w-3.5"
@@ -254,11 +254,11 @@ export function MonthStepperClient({
   const yearSelectId = `${idPrefix}-year`;
 
   return (
-    <div className="flex max-w-full min-w-0 items-center rounded-sm border border-zinc-300 bg-white">
+    <div className="flex max-w-full min-w-0 items-center rounded-sm border border-zinc-300/90 bg-white shadow-[0_1px_2px_rgba(9,9,11,0.03)]">
       <Link
         href={`${basePath}?month=${encodeURIComponent(prevMonth)}`}
         aria-label={`Previous month (${formatMonthDisplay(prevMonth, 'long')})`}
-        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-l-sm border-r border-zinc-200 text-zinc-600 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-l-sm border-r border-zinc-200 text-zinc-600 transition-all duration-150 hover:bg-zinc-50 hover:text-zinc-950 active:scale-95 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
       >
         <svg
           className="h-4 w-4"
@@ -305,7 +305,7 @@ export function MonthStepperClient({
           id={yearSelectId}
           value={yearPart}
           onChange={(event) => setYearPart(event.target.value)}
-          className="h-9 border-l border-zinc-200 bg-transparent px-2 text-base font-medium tabular-nums text-zinc-900 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 sm:text-sm"
+          className="h-9 border-l border-zinc-200 bg-transparent px-2 font-mono text-base font-medium tabular-nums text-zinc-900 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 sm:text-sm"
         >
           {yearOptions.map((year) => (
             <option key={year} value={year}>
@@ -316,7 +316,7 @@ export function MonthStepperClient({
 
         <button
           type="submit"
-          className="h-9 shrink-0 border-l border-zinc-200 px-3 text-sm font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+          className="h-9 shrink-0 border-l border-zinc-200 px-3 text-sm font-medium text-zinc-700 transition-all duration-150 hover:bg-zinc-50 hover:text-zinc-950 active:scale-[0.98] focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
         >
           Go
         </button>
@@ -325,7 +325,7 @@ export function MonthStepperClient({
       <Link
         href={`${basePath}?month=${encodeURIComponent(nextMonth)}`}
         aria-label={`Next month (${formatMonthDisplay(nextMonth, 'long')})`}
-        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-r-sm border-l border-zinc-200 text-zinc-600 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-r-sm border-l border-zinc-200 text-zinc-600 transition-all duration-150 hover:bg-zinc-50 hover:text-zinc-950 active:scale-95 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
       >
         <svg
           className="h-4 w-4"

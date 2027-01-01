@@ -4,6 +4,8 @@ description: Minimalist, high-contrast Philippine personal finance UI anchored i
 colors:
   mint-ink: "#064e3b"
   mint-ink-hover: "#065f46"
+  deep-jade-dark: "#042f2e"
+  warm-paper: "#fafaf9"
   optical-paper: "#ffffff"
   shell-ground: "#fafafa"
   banknote-ink: "#09090b"
@@ -116,15 +118,15 @@ components:
 
 Kuenta takes its quiet authority from the precision of a fresh Bangko Sentral mint slip and high-contrast financial statements — without turning the interface into a skeuomorphic paper costume. Philippines-based users log cash, bank, e-wallet (GCash/Maya), and credit card transactions outdoors in bright daylight on mobile and reconcile monthly budgets on laptops indoors. That physical scene mandates a **light-first, high-contrast polarity** (`color-scheme: light`, dark mode deferred post-MVP) so every peso and centavo reads instantaneously without glare.
 
-Materially, the interface rejects nested card boxes, decorative gradients, and gray-on-gray card stacks. Structure comes from an optical-white content canvas (`#ffffff`), deep banknote-ink typography (`#09090b`), a single committed deep-jade shell accent (`#064e3b`), and crisp 1px hairline rules (`#e4e4e7`) that let whitespace carry hierarchy. Its signature move is the **Inline Budget Runway Bar**: every monthly category row pairs right-aligned tabular PHP spent/limit figures with a razor-thin proportional track marked with an explicit threshold tick (default 80%) and a non-color status badge (`OK`, `Warning`, `Exceeded`).
+Materially, the interface rejects nested card-inside-card stacks and decorative gradients. Structure comes from a warm-paper page canvas (`#fafaf9`), crisp optical-white content panels (`#ffffff`, `rounded-md border border-zinc-200/90 shadow-[0_1px_2px_rgba(9,9,11,0.03)]`), deep banknote-ink typography (`#09090b`), a single committed deep-jade accent (`#064e3b`) paired with a `#042f2e` editorial contrast surface on `/` and desktop auth screens, and crisp 1px hairline rules (`#e4e4e7`) inside panels. Its signature move is the **Inline Budget Runway Bar**: every monthly category row pairs right-aligned tabular PHP spent/limit figures with a razor-thin proportional track marked with an explicit threshold tick (default 80%) and a non-color status badge (`OK`, `Warning`, `Exceeded`).
 
 - **Imagery stance:** Data and uniform inline SVG iconography (`strokeWidth={1.75}`, `aria-hidden="true"`) carry workspace views; no decorative illustrations, stock photos, or emoji standing in for icons.
-- **Motion grammar:** Fast, state-driven transitions (`150ms–200ms`) for hover, focus, runway bar width updates, and `<dialog>` open/close; respect `prefers-reduced-motion` and skip page-load choreography.
+- **Motion grammar:** Authenticated workspace routes (`/dashboard`, `/transactions`, `/budgets`, `/settings`) import **zero GSAP** and use fast, state-driven CSS transitions (`150ms–220ms`, `duration-300 ease-out` on runway bars, `@starting-style` `<dialog>` fade, `active:scale-[0.98]` button tactility). The public landing page (`/`) uses GSAP `ScrollTrigger` wrapped in `gsap.matchMedia()` (`prefers-reduced-motion: no-preference`) so reduced-motion users see every chapter at full opacity with zero scroll pinning.
 
 **Key Characteristics:**
-- Light-first optical-white canvas (`#ffffff`) with tinted shell chrome (`#fafafa`) and high-contrast banknote-ink figures (`#09090b`).
-- Zero nested-card clutter; 1px structural hairlines (`#e4e4e7`) and generous band spacing (`40px`) separate sections.
-- Single committed deep-jade accent (`#064e3b` / `#065f46`) paired with unified `red` (`#b91c1c`) for exceeded/negative/destructive states (never mixed `rose` vs `red`).
+- Light-first warm-paper ground (`#fafaf9`) with crisp optical-white hairline panels (`#ffffff`), sticky frosted top bar (`bg-white/85 backdrop-blur-md`), and high-contrast banknote-ink figures (`#09090b`).
+- Zero nested-card clutter; 1px structural hairlines (`#e4e4e7`) separate rows inside panels and generous band spacing (`40px`) separates sections.
+- Single committed deep-jade accent (`#064e3b` / `#065f46`), one deep-jade dark contrast band (`#042f2e`) on `/` and the split-screen `AuthShell`, and unified `red` (`#b91c1c`) for exceeded/negative/destructive states (never mixed `rose` vs `red`).
 - Strict vertical decimal alignment of all PHP (`₱`) amounts via `formatMoney` + `tabular-nums`.
 - Unified keyboard focus ring (`focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2`).
 
@@ -133,12 +135,14 @@ Materially, the interface rejects nested card boxes, decorative gradients, and g
 Restrained neutral architecture anchored by a single committed deep-jade accent, reserving chromatic hues exclusively for primary action, active navigation, and financial/threshold states.
 
 ### Primary
-- **Mint Ink** (`#064e3b`, Tailwind `emerald-900`): Primary action buttons (`Quick add`, form submits), brand mark, active navigation tint (`bg-emerald-900/10 text-emerald-950`), and caret.
+- **Mint Ink** (`#064e3b`, Tailwind `emerald-900`): Primary action buttons (`Quick add`, form submits), brand mark, active navigation tint (`bg-emerald-900/[0.08] text-emerald-950`), and caret.
 - **Mint Ink Hover** (`#065f46`, Tailwind `emerald-800`): Primary button hover, focus ring (`ring-emerald-800`), inflow text, and healthy budget runway fill.
+- **Deep Jade Dark** (`#042f2e`): High-contrast dark editorial surface used exclusively on the landing page transfer walkthrough chapter and the desktop right-hand panel of `AuthShell` (paired with `#ffffff` and `emerald-200` text).
 
 ### Neutral
-- **Optical Paper** (`#ffffff`, `bg-white`): Primary content canvas across all pages.
-- **Shell Ground** (`#fafafa`, `bg-zinc-50`): Tinted top header bar, table header rows, summary footers, and filter bars.
+- **Warm Paper** (`#fafaf9`, `bg-[#fafaf9]`): Root page ground across the application so crisp `#ffffff` panels read cleanly without heavy shadows.
+- **Optical Paper** (`#ffffff`, `bg-white`): Primary content panels, form surfaces, and sticky frosted header (`bg-white/85 backdrop-blur-md`).
+- **Shell Ground** (`#fafafa`, `bg-zinc-50`): Subtle table headers, form sub-bands, and icon chips.
 - **Banknote Ink** (`#09090b`, `text-zinc-950`): Headings, wallet names, and primary PHP amounts.
 - **Graphite Secondary** (`#52525b`, `text-zinc-600`): WCAG AA-compliant secondary metadata, dates, captions, and inactive nav links (never lighter than `zinc-600` for body/metadata text on white).
 - **Hairline Rule** (`#e4e4e7`, `border-zinc-200`) & **Control Border** (`#d4d4d8`, `border-zinc-300`): Structural 1px dividers and interactive input/button borders.
@@ -155,7 +159,7 @@ Restrained neutral architecture anchored by a single committed deep-jade accent,
 
 ## Typography
 
-**UI & Numeric Font:** Single workhorse sans-serif (`Geist`, loaded via `next/font/google` in `layout.tsx`, with `ui-sans-serif, system-ui, sans-serif` fallback). No decorative display fonts and no unused monospace font downloads.
+**UI & Numeric Font:** Workhorse sans-serif `Geist` (`--font-geist-sans`) paired with `Geist Mono` (`--font-geist-mono`), both loaded via `next/font/google` in `layout.tsx`. Reserve `font-mono` sparingly for technical and locale micro-tags (`PHP`, `Asia/Manila`, `BIGINT`, `transfer_group_id`, year/email specifiers); keep all peso figures and UI copy in `Geist` with `tabular-nums`.
 
 ### Hierarchy
 Fixed `rem`-based Operate-mode scale:
@@ -177,8 +181,8 @@ Fixed `rem`-based Operate-mode scale:
 
 ## Elevation & Depth
 
-- **Flat by default:** Workspace panels, wallet rows, stat bands, charts, and ledger tables have **zero drop shadows** (`shadow-none`). Separation comes from tonal shell contrast (`#fafafa` vs `#ffffff`) and 1px `#e4e4e7` hairlines.
-- **Transient overlay elevation only:** Subtle shadow (`shadow-xl` / `shadow-sm`) and dimmed backdrop (`backdrop:bg-zinc-950/40`) are reserved exclusively for the native `<dialog>` (`QuickAddModal` / `TransactionEntryDialog`) and flat confirmation toasts (`ToastProvider`).
+- **Quiet hairline surface contrast:** Primary workspace panels sit in optical white (`#ffffff`, `rounded-md border border-zinc-200/90 shadow-[0_1px_2px_rgba(9,9,11,0.03)]`) on the warm-paper `#fafaf9` canvas, with 1px `#e4e4e7` internal hairlines and zero nested cards inside panels.
+- **Transient overlay elevation:** Stronger shadow (`shadow-xl` / `shadow-lg ring-1 ring-zinc-950/5`) and dimmed backdrop (`backdrop:bg-zinc-950/42`) are reserved exclusively for the native `<dialog>` (`QuickAddModal` / `TransactionEntryDialog`) and confirmation toasts (`ToastProvider`).
 
 ## Shapes
 
@@ -191,7 +195,8 @@ Fixed `rem`-based Operate-mode scale:
 ## Components
 
 Shared primitives live in `my-app/src/components/ui/FinanceChrome.tsx` and `my-app/src/components/ui/ToastProvider.tsx`:
-- **AppHeader:** Tinted `bg-zinc-50 border-b border-zinc-200` top bar (`max-w-6xl`) with `BrandMark`, `Kuenta` wordmark, four workspace tabs (`Overview`, `Ledger`, `Budgets`, `Settings` — preserving `?month=` across Overview/Ledger/Budgets), `rightSlot` (`Quick add` + optional month selector), and server-action `Sign out` button.
+- **AppHeader:** Sticky translucent (`sticky top-0 z-30 border-b border-zinc-200/80 bg-white/85 backdrop-blur-md`) top bar (`max-w-6xl`) with `BrandMark`, `Kuenta` wordmark, four workspace tabs (`Overview`, `Ledger`, `Budgets`, `Settings` — preserving `?month=` across Overview/Ledger/Budgets), `rightSlot` (`Quick add` + optional month selector), and tactile server-action `Sign out` button.
+- **AuthShell:** Split-screen authentication shell (`my-app/src/components/auth/AuthShell.tsx`) shared across `/login`, `/signup`, `/forgot-password`, and `/reset-password` — crisp `#ffffff` form column on the left and a desktop-only deep-jade `#042f2e` "Sample slip" brand panel on the right that collapses cleanly on mobile.
 - **MoneyDisplay:** Minor-unit currency formatter (`formatMoney` + `tabular-nums`) with explicit `signMode` (`auto` | `inflow` | `outflow`) and semantic `tone` (`default` | `positive` | `negative` | `muted`).
 - **StatCard:** Flat hairline metric cell (label, value slot, optional caption) used inside `border-y border-zinc-200` summary bands — no box shadow or nested borders.
 - **BudgetStatusBadge & BudgetRunwayBar:** Non-color-only badge pairing uniform inline SVG icon (`check`, `warning triangle`, `alert circle`) with `OK` / `Warning` / `Exceeded` label, paired with the shared proportional runway track, threshold tick, and right-edge overflow cap.

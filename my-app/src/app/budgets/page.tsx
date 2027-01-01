@@ -38,7 +38,7 @@ function BudgetsSkeleton(): React.JSX.Element {
     <div
       aria-busy="true"
       aria-label="Loading monthly budgets"
-      className="min-h-screen bg-white text-zinc-950"
+      className="min-h-screen bg-[#fafaf9] text-zinc-950"
     >
       <AppHeader
         activePage="budgets"
@@ -52,16 +52,16 @@ function BudgetsSkeleton(): React.JSX.Element {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="space-y-2">
             <div className="h-7 w-48 rounded-xs bg-zinc-200/80 animate-pulse motion-reduce:animate-none" />
-            <div className="h-4 w-64 rounded-xs bg-zinc-100 animate-pulse motion-reduce:animate-none" />
+            <div className="h-4 w-64 rounded-xs bg-zinc-200/50 animate-pulse motion-reduce:animate-none" />
           </div>
           <div className="h-9 w-56 rounded-sm bg-zinc-200/80 animate-pulse motion-reduce:animate-none" />
         </div>
 
-        <div className="grid grid-cols-1 divide-y divide-zinc-200 border-y border-zinc-200 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+        <div className="grid grid-cols-1 divide-y divide-zinc-200/80 overflow-hidden rounded-md border border-zinc-200/90 bg-white shadow-[0_1px_2px_rgba(9,9,11,0.03)] sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
           {Array.from({ length: 4 }).map((_, index) => (
             <div
               key={index}
-              className="space-y-2 py-4 sm:px-4 lg:px-6 lg:py-5"
+              className="space-y-2 px-5 py-4 lg:px-6 lg:py-5"
             >
               <div className="h-3.5 w-20 rounded-xs bg-zinc-200/70 animate-pulse motion-reduce:animate-none" />
               <div className="h-6 w-28 rounded-xs bg-zinc-200 animate-pulse motion-reduce:animate-none" />
@@ -70,7 +70,7 @@ function BudgetsSkeleton(): React.JSX.Element {
           ))}
         </div>
 
-        <div className="border-y border-zinc-200 bg-zinc-50/60 px-4 py-4 sm:px-5">
+        <div className="rounded-md border border-zinc-200/90 bg-white px-4 py-4 shadow-[0_1px_2px_rgba(9,9,11,0.03)] sm:px-5">
           <div className="mb-3 h-4 w-36 rounded-xs bg-zinc-200/80 animate-pulse motion-reduce:animate-none" />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
             <div className="h-9 rounded-sm bg-zinc-200/70 sm:col-span-5 animate-pulse motion-reduce:animate-none" />
@@ -80,9 +80,9 @@ function BudgetsSkeleton(): React.JSX.Element {
           </div>
         </div>
 
-        <div className="divide-y divide-zinc-200 border-y border-zinc-200">
+        <div className="divide-y divide-zinc-200/80 overflow-hidden rounded-md border border-zinc-200/90 bg-white shadow-[0_1px_2px_rgba(9,9,11,0.03)]">
           {Array.from({ length: 4 }).map((_, index) => (
-            <div key={index} className="space-y-2.5 py-4">
+            <div key={index} className="space-y-2.5 px-4 py-4">
               <div className="flex items-center justify-between gap-4">
                 <div className="flex items-center gap-2">
                   <div className="h-4 w-28 rounded-xs bg-zinc-200 animate-pulse motion-reduce:animate-none" />
@@ -237,7 +237,7 @@ async function BudgetsContent({
   const retryHref = `/budgets?month=${encodeURIComponent(month)}`;
 
   return (
-    <div className="min-h-screen bg-white text-zinc-950">
+    <div className="min-h-screen bg-[#fafaf9] text-zinc-950">
       <AppHeader
         activePage="budgets"
         month={month}
@@ -303,7 +303,7 @@ async function BudgetsContent({
             </div>
             <Link
               href={retryHref}
-              className="shrink-0 rounded-sm border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-900 transition-colors duration-150 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+              className="shrink-0 rounded-sm border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-900 transition-all duration-150 hover:bg-red-100 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
             >
               Retry
             </Link>
@@ -311,7 +311,7 @@ async function BudgetsContent({
         ) : null}
 
         <section aria-label="Monthly budget summary">
-          <dl className="grid grid-cols-1 divide-y divide-zinc-200 border-y border-zinc-200 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+          <dl className="grid grid-cols-1 divide-y divide-zinc-200/80 overflow-hidden rounded-md border border-zinc-200/90 bg-white shadow-[0_1px_2px_rgba(9,9,11,0.03)] sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
             <StatCard
               label="Total budgeted"
               value={
@@ -332,7 +332,7 @@ async function BudgetsContent({
                   ? 'Could not load budgets'
                   : `${budgets.length} ${budgets.length === 1 ? 'category' : 'categories'}`
               }
-              className="py-4 sm:pr-6 lg:py-5"
+              className="px-5 py-4 lg:px-6 lg:py-5"
             />
 
             <StatCard
@@ -357,7 +357,7 @@ async function BudgetsContent({
                     ? `${overallPercent.toFixed(1)}% of total limit`
                     : 'No limits set'
               }
-              className="py-4 sm:border-l sm:border-zinc-200 sm:pl-6 lg:border-l-0 lg:px-6 lg:py-5"
+              className="px-5 py-4 sm:border-l sm:border-zinc-200/80 lg:border-l-0 lg:px-6 lg:py-5"
             />
 
             <StatCard
@@ -397,7 +397,7 @@ async function BudgetsContent({
                       ? 'Above combined limit'
                       : 'Available headroom'
               }
-              className="py-4 sm:border-t sm:border-zinc-200 sm:pr-6 lg:border-t-0 lg:px-6 lg:py-5"
+              className="px-5 py-4 sm:border-t sm:border-zinc-200/80 lg:border-t-0 lg:px-6 lg:py-5"
             />
 
             <StatCard
@@ -442,20 +442,20 @@ async function BudgetsContent({
                   </span>
                 )
               }
-              className="py-4 sm:border-t sm:border-l sm:border-zinc-200 sm:pl-6 lg:border-t-0 lg:border-l-0 lg:pl-6 lg:py-5"
+              className="px-5 py-4 sm:border-t sm:border-l sm:border-zinc-200/80 lg:border-t-0 lg:border-l-0 lg:px-6 lg:py-5"
             />
           </dl>
         </section>
 
         <section aria-label="Category budgets">
           {hasBudgetsError ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 border-y border-zinc-200 bg-zinc-50/50 px-4 py-8 text-sm text-zinc-600">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-zinc-200/90 bg-white px-4 py-8 text-sm text-zinc-600 shadow-[0_1px_2px_rgba(9,9,11,0.03)]">
               <span>
                 Monthly budgets could not be loaded for {monthHeading}.
               </span>
               <Link
                 href={retryHref}
-                className="rounded-sm border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-900 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                className="rounded-sm border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-900 transition-all duration-150 hover:bg-zinc-50 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
               >
                 Retry
               </Link>

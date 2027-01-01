@@ -98,7 +98,7 @@ export function EmptyState({
 }: EmptyStateProps): React.JSX.Element {
   return (
     <div
-      className={`border-y border-zinc-200 bg-white px-4 text-center ${
+      className={`rounded-md border border-zinc-200/90 bg-white px-4 text-center shadow-[0_1px_2px_rgba(9,9,11,0.03)] ${
         compact ? 'py-8' : 'py-12'
       }`}
     >
@@ -422,7 +422,7 @@ export function BudgetRunwayBar({
       className="relative h-2 w-full rounded-xs bg-zinc-100 ring-1 ring-inset ring-zinc-200/80"
     >
       <div
-        className={`h-full rounded-xs transition-[width] duration-200 motion-reduce:transition-none ${meta.barClass}`}
+        className={`h-full rounded-xs transition-[width] duration-300 ease-out motion-reduce:transition-none ${meta.barClass}`}
         style={{ width: `${fillWidthPct}%` }}
       />
       {!(clampedThreshold === 100 && status === 'exceeded') ? (
@@ -489,12 +489,12 @@ export function AppHeader({
   const monthSuffix = month ? `?month=${encodeURIComponent(month)}` : '';
 
   return (
-    <header className="border-b border-zinc-200 bg-zinc-50">
+    <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/85 backdrop-blur-md">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:px-6">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:gap-x-6">
           <Link
             href={`/dashboard${monthSuffix}`}
-            className="inline-flex h-9 items-center gap-2 rounded-xs text-base font-semibold tracking-tight text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+            className="inline-flex h-9 items-center gap-2 rounded-xs text-base font-semibold tracking-tight text-zinc-950 transition-opacity duration-150 hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
           >
             <BrandMark />
             <span>Kuenta</span>
@@ -502,7 +502,7 @@ export function AppHeader({
 
           <nav
             aria-label="Primary"
-            className="flex flex-wrap items-center gap-1 sm:gap-2"
+            className="flex flex-wrap items-center gap-1 sm:gap-1.5"
           >
             {NAV_ITEMS.map((item) => {
               const isActive = item.key === activePage;
@@ -513,8 +513,8 @@ export function AppHeader({
                   aria-current={isActive ? 'page' : undefined}
                   className={
                     isActive
-                      ? 'inline-flex h-9 items-center rounded-sm border border-emerald-900/15 bg-emerald-900/10 px-2.5 text-sm font-semibold text-emerald-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2'
-                      : 'inline-flex h-9 items-center rounded-sm border border-transparent px-2.5 text-sm font-medium text-zinc-600 transition-colors duration-150 hover:bg-zinc-200/60 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2'
+                      ? 'inline-flex h-9 items-center rounded-sm border border-emerald-900/15 bg-emerald-900/[0.08] px-2.5 text-sm font-semibold text-emerald-950 transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2'
+                      : 'inline-flex h-9 items-center rounded-sm border border-transparent px-2.5 text-sm font-medium text-zinc-600 transition-all duration-150 hover:bg-zinc-100 hover:text-zinc-950 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2'
                   }
                 >
                   {item.label}
@@ -531,7 +531,7 @@ export function AppHeader({
               <form action={signOut} className="flex">
                 <button
                   type="submit"
-                  className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-sm border border-zinc-300 bg-white px-3 text-sm font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                  className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-sm border border-zinc-300/90 bg-white px-3 text-sm font-medium text-zinc-700 transition-all duration-150 hover:border-zinc-400 hover:bg-zinc-50 hover:text-zinc-950 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
                 >
                   Sign out
                 </button>

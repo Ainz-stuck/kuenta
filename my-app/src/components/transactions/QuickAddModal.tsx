@@ -708,7 +708,7 @@ function TransactionEntryDialogContent({
       }}
       className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-md border border-zinc-200 bg-white p-0 text-zinc-950 shadow-xl backdrop:bg-zinc-950/40"
     >
-      <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
+      <div className="flex items-center justify-between border-b border-zinc-200/90 bg-zinc-50/60 px-5 py-4">
         <h2
           id={titleId}
           className="text-base font-semibold tracking-tight text-zinc-950"
@@ -720,7 +720,7 @@ function TransactionEntryDialogContent({
           onClick={() => closeModal()}
           disabled={isPending}
           aria-label="Close dialog"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-sm text-zinc-600 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-sm text-zinc-600 transition-all duration-150 hover:bg-zinc-200/70 hover:text-zinc-950 active:scale-[0.96] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
         >
           <svg
             className="h-4 w-4"
@@ -743,7 +743,7 @@ function TransactionEntryDialogContent({
           <div
             role="tablist"
             aria-label="Entry type"
-            className={`grid rounded-sm border border-zinc-200 bg-zinc-50 p-0.5 ${
+            className={`grid rounded-sm border border-zinc-200/80 bg-zinc-100/90 p-1 ${
               visibleTabs.length === 2 ? 'grid-cols-2' : 'grid-cols-3'
             }`}
           >
@@ -764,9 +764,9 @@ function TransactionEntryDialogContent({
                   disabled={isPending}
                   onClick={() => handleTabChange(tab.id)}
                   onKeyDown={(event) => handleTabKeyDown(event, index)}
-                  className={`rounded-xs px-3 py-1.5 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 ${
+                  className={`rounded-xs px-3 py-1.5 text-sm font-medium transition-all duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50 ${
                     selected
-                      ? 'bg-white text-zinc-950 ring-1 ring-zinc-200'
+                      ? 'bg-white text-zinc-950 shadow-[0_1px_2px_rgba(9,9,11,0.06)] ring-1 ring-zinc-200/90'
                       : 'text-zinc-600 hover:text-zinc-950'
                   }`}
                 >
@@ -845,22 +845,25 @@ function TransactionEntryDialogContent({
               </div>
             ) : null}
 
-            <div>
+            <div className="rounded-sm border border-zinc-200/80 bg-zinc-50/50 p-3">
               <div className="mb-1.5 flex items-baseline justify-between gap-2">
                 <label
                   htmlFor={amountId}
                   className="text-xs font-medium text-zinc-700"
                 >
-                  Amount ({currencyCode})
+                  Amount{' '}
+                  <span className="font-mono text-[11px] text-zinc-500">
+                    ({currencyCode})
+                  </span>
                 </label>
-                <span className="rounded-xs border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[11px] font-medium leading-none text-zinc-700">
+                <span className="rounded-xs border border-zinc-200 bg-white px-1.5 py-0.5 text-[11px] font-medium leading-none text-zinc-700">
                   {modeCue}
                 </span>
               </div>
               <div className="relative flex items-center">
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute left-3 text-sm font-medium text-zinc-600"
+                  className="pointer-events-none absolute left-3.5 text-base font-semibold text-zinc-500"
                 >
                   {currencySymbol}
                 </span>
@@ -883,7 +886,7 @@ function TransactionEntryDialogContent({
                   aria-describedby={
                     amountError ? `${amountId}-error` : `${amountId}-hint`
                   }
-                  className={`w-full rounded-sm border bg-white py-2 pr-3 pl-8 text-right text-base font-medium tabular-nums text-zinc-950 placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 disabled:text-zinc-500 ${
+                  className={`w-full rounded-sm border bg-white py-2.5 pr-3.5 pl-9 text-right text-xl font-semibold tracking-tight tabular-nums text-zinc-950 placeholder:text-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 disabled:text-zinc-500 ${
                     amountError ? 'border-red-600' : 'border-zinc-300'
                   }`}
                 />
@@ -892,12 +895,12 @@ function TransactionEntryDialogContent({
                 <p
                   id={`${amountId}-error`}
                   role="alert"
-                  className="mt-1 text-xs text-red-700"
+                  className="mt-1.5 text-xs text-red-700"
                 >
                   {amountError}
                 </p>
               ) : (
-                <p id={`${amountId}-hint`} className="mt-1 text-xs text-zinc-600">
+                <p id={`${amountId}-hint`} className="mt-1.5 text-xs text-zinc-600">
                   Enter {currencyCode} decimal amount (e.g. 150.50 or 1,500.00).
                 </p>
               )}
@@ -1059,7 +1062,7 @@ function TransactionEntryDialogContent({
                   </label>
                   <span
                     title={safeTimeZone}
-                    className="truncate text-[11px] text-zinc-600"
+                    className="truncate font-mono text-[11px] text-zinc-500"
                   >
                     {safeTimeZone}
                   </span>
@@ -1119,19 +1122,19 @@ function TransactionEntryDialogContent({
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 border-t border-zinc-200 pt-4">
+            <div className="flex items-center justify-end gap-2 border-t border-zinc-200/80 pt-4">
               <button
                 type="button"
                 onClick={() => closeModal()}
                 disabled={isPending}
-                className="rounded-sm border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-800 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
+                className="rounded-sm border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-800 transition-all duration-150 hover:bg-zinc-50 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={isPending}
-                className="rounded-sm bg-emerald-900 px-4 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                className="rounded-sm bg-emerald-900 px-4 py-2 text-sm font-medium text-white shadow-[0_1px_2px_rgba(6,78,59,0.2)] transition-all duration-150 hover:bg-emerald-800 active:scale-[0.985] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {submitLabel}
               </button>
@@ -1159,7 +1162,7 @@ export function QuickAddModal({
         ref={triggerButtonRef}
         type="button"
         onClick={() => setIsOpen(true)}
-        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-sm bg-emerald-900 px-3.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 active:bg-emerald-950"
+        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-sm bg-emerald-900 px-3.5 text-sm font-medium text-white shadow-[0_1px_2px_rgba(6,78,59,0.2)] transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
       >
         <svg
           className="h-4 w-4 shrink-0"

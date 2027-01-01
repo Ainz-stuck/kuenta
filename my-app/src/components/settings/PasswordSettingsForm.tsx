@@ -110,10 +110,10 @@ export function PasswordSettingsForm({
   const confirmId = `${idPrefix}-confirm-password`;
 
   return (
-    <div className="divide-y divide-zinc-200 border-y border-zinc-200">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 py-4">
+    <div className="divide-y divide-zinc-200/80 rounded-md border border-zinc-200/90 bg-white shadow-[0_1px_2px_rgba(9,9,11,0.03)]">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 bg-zinc-50/70 px-5 py-4 sm:px-6">
         <span className="text-xs font-medium text-zinc-600">Signed in as</span>
-        <span className="text-sm font-medium text-zinc-950">
+        <span className="font-mono text-sm font-medium text-zinc-950">
           {email ?? 'Authenticated user'}
         </span>
       </div>
@@ -122,7 +122,7 @@ export function PasswordSettingsForm({
         onSubmit={handleSubmit}
         noValidate
         aria-busy={isSubmitting}
-        className="space-y-4 py-6"
+        className="space-y-4 p-5 sm:p-6"
       >
         {formError ? (
           <div
@@ -173,8 +173,10 @@ export function PasswordSettingsForm({
                 }}
                 placeholder="Minimum 8 characters"
                 aria-invalid={Boolean(passwordError)}
-                className={`block h-10 w-full rounded-sm border bg-white pr-16 pl-3 text-base text-zinc-950 placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm ${
-                  passwordError ? 'border-red-600' : 'border-zinc-300'
+                className={`block h-10 w-full rounded-sm border bg-white pr-16 pl-3 text-base text-zinc-950 shadow-[0_1px_2px_rgba(9,9,11,0.02)] placeholder:text-zinc-500 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm ${
+                  passwordError
+                    ? 'border-red-600'
+                    : 'border-zinc-300/90 hover:border-zinc-400'
                 }`}
               />
               <button
@@ -219,8 +221,10 @@ export function PasswordSettingsForm({
               }}
               placeholder="Re-enter your new password"
               aria-invalid={Boolean(confirmError)}
-              className={`block h-10 w-full rounded-sm border bg-white px-3 text-base text-zinc-950 placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm ${
-                confirmError ? 'border-red-600' : 'border-zinc-300'
+              className={`block h-10 w-full rounded-sm border bg-white px-3 text-base text-zinc-950 shadow-[0_1px_2px_rgba(9,9,11,0.02)] placeholder:text-zinc-500 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm ${
+                confirmError
+                  ? 'border-red-600'
+                  : 'border-zinc-300/90 hover:border-zinc-400'
               }`}
             />
             {confirmError ? (
@@ -231,11 +235,11 @@ export function PasswordSettingsForm({
           </div>
         </div>
 
-        <div className="flex items-center justify-end pt-1">
+        <div className="flex items-center justify-end border-t border-zinc-200/80 pt-4">
           <button
             type="submit"
             disabled={isSubmitting}
-            className="inline-flex h-9 items-center justify-center rounded-sm bg-emerald-900 px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-emerald-900/60"
+            className="inline-flex h-9 items-center justify-center rounded-sm bg-emerald-900 px-4 text-sm font-medium text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-emerald-900/60 disabled:active:scale-100"
           >
             {isSubmitting ? 'Updating password…' : 'Update password'}
           </button>

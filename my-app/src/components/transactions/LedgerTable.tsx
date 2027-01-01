@@ -322,7 +322,7 @@ export function LedgerTable({
             hasActiveFilters ? (
               <Link
                 href={clearFiltersHref}
-                className="inline-flex items-center rounded-sm border border-zinc-300 bg-white px-3.5 py-1.5 text-sm font-medium text-zinc-900 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                className="inline-flex items-center rounded-sm border border-zinc-300 bg-white px-3.5 py-1.5 text-sm font-medium text-zinc-900 transition-all duration-150 hover:bg-zinc-50 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
               >
                 Reset filters
               </Link>
@@ -334,7 +334,7 @@ export function LedgerTable({
   }
 
   return (
-    <section aria-label="Ledger entries" className="bg-white text-zinc-950">
+    <section aria-label="Ledger entries" className="text-zinc-950">
       {errorMessage && (
         <div
           role="alert"
@@ -368,10 +368,10 @@ export function LedgerTable({
       )}
 
       {/* Desktop / laptop aligned tabular ledger */}
-      <div className="hidden overflow-x-auto border-y border-zinc-200 md:block">
+      <div className="hidden overflow-x-auto rounded-md border border-zinc-200/90 bg-white shadow-[0_1px_2px_rgba(9,9,11,0.03)] md:block">
         <table className="w-full border-collapse text-left text-sm">
           <thead>
-            <tr className="border-b border-zinc-200 bg-zinc-50 text-xs font-medium text-zinc-600">
+            <tr className="border-b border-zinc-200/90 bg-zinc-50/80 text-xs font-medium text-zinc-600">
               <th scope="col" className="w-36 whitespace-nowrap px-4 py-2.5">
                 Date
               </th>
@@ -398,7 +398,7 @@ export function LedgerTable({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-zinc-200">
+          <tbody className="divide-y divide-zinc-200/80">
             {rows.map((row) => {
               const {
                 tx,
@@ -420,7 +420,13 @@ export function LedgerTable({
                 <tr
                   key={tx.id}
                   className={`transition-colors duration-150 ${
-                    isHighlighted ? 'bg-red-50/50' : 'hover:bg-zinc-50/80'
+                    isConfirming
+                      ? 'border-l-2 border-l-red-700 bg-red-50/60'
+                      : isLinkedLeg
+                        ? 'border-l-2 border-l-red-400 bg-red-50/40'
+                        : isHighlighted
+                          ? 'bg-red-50/50'
+                          : 'hover:bg-zinc-50/90'
                   }`}
                 >
                   <td className="whitespace-nowrap px-4 py-3 align-top">
@@ -496,7 +502,7 @@ export function LedgerTable({
                             type="button"
                             disabled={isPending}
                             onClick={() => handleConfirmDelete(tx)}
-                            className="rounded-sm border border-red-300 bg-red-700 px-2 py-1 text-xs font-medium text-white transition-colors duration-150 hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-2"
+                            className="rounded-sm border border-red-300 bg-red-700 px-2 py-1 text-xs font-medium text-white transition-all duration-150 hover:bg-red-800 active:scale-[0.98] motion-reduce:transform-none disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-2"
                           >
                             {isDeleting ? 'Deleting…' : 'Confirm'}
                           </button>
@@ -504,7 +510,7 @@ export function LedgerTable({
                             type="button"
                             disabled={isPending}
                             onClick={clearConfirm}
-                            className="rounded-sm border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                            className="rounded-sm border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-700 transition-all duration-150 hover:bg-zinc-50 active:scale-[0.98] motion-reduce:transform-none disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
                           >
                             Cancel
                           </button>
@@ -526,7 +532,7 @@ export function LedgerTable({
                                 ? `Edit transfer of ${formattedAmount}`
                                 : `Edit ${primaryTitle} of ${formattedAmount}`
                             }
-                            className="inline-flex items-center gap-1 rounded-sm px-2 py-1 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                            className="inline-flex items-center gap-1 rounded-sm px-2 py-1 text-xs font-medium text-zinc-700 transition-all duration-150 hover:bg-zinc-100 hover:text-zinc-950 active:scale-[0.98] motion-reduce:transform-none disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
                           >
                             <span>Edit</span>
                           </button>
@@ -540,7 +546,7 @@ export function LedgerTable({
                               ? `Delete paired transfer of ${formattedAmount}`
                               : `Delete ${primaryTitle} of ${formattedAmount}`
                           }
-                          className="inline-flex items-center gap-1 rounded-sm px-2 py-1 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                          className="inline-flex items-center gap-1 rounded-sm px-2 py-1 text-xs font-medium text-zinc-600 transition-all duration-150 hover:bg-red-50 hover:text-red-700 active:scale-[0.98] motion-reduce:transform-none disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
                         >
                           <svg
                             className="h-3.5 w-3.5"
@@ -571,7 +577,7 @@ export function LedgerTable({
       </div>
 
       {/* Mobile scannable two-line hairline rows */}
-      <ul className="divide-y divide-zinc-200 border-y border-zinc-200 md:hidden">
+      <ul className="divide-y divide-zinc-200/80 overflow-hidden rounded-md border border-zinc-200/90 bg-white shadow-[0_1px_2px_rgba(9,9,11,0.03)] md:hidden">
         {rows.map((row) => {
           const {
             tx,
@@ -592,8 +598,14 @@ export function LedgerTable({
           return (
             <li
               key={tx.id}
-              className={`min-w-0 px-3 py-3 transition-colors duration-150 ${
-                isHighlighted ? 'bg-red-50/50' : 'bg-white'
+              className={`min-w-0 px-3.5 py-3 transition-colors duration-150 ${
+                isConfirming
+                  ? 'border-l-2 border-l-red-700 bg-red-50/60'
+                  : isLinkedLeg
+                    ? 'border-l-2 border-l-red-400 bg-red-50/40'
+                    : isHighlighted
+                      ? 'bg-red-50/50'
+                      : 'bg-white hover:bg-zinc-50/70'
               }`}
             >
               {/* Line 1: primary label + right-aligned tabular amount */}
@@ -658,7 +670,7 @@ export function LedgerTable({
                               ? `Edit transfer of ${formattedAmount}`
                               : `Edit ${primaryTitle} of ${formattedAmount}`
                           }
-                          className="shrink-0 rounded-sm px-2 py-1 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-950 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                          className="shrink-0 rounded-sm px-2 py-1 text-xs font-medium text-zinc-700 transition-all duration-150 hover:bg-zinc-100 hover:text-zinc-950 active:scale-[0.98] motion-reduce:transform-none disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
                         >
                           Edit
                         </button>
@@ -672,7 +684,7 @@ export function LedgerTable({
                             ? `Delete paired transfer of ${formattedAmount}`
                             : `Delete ${primaryTitle} of ${formattedAmount}`
                         }
-                        className="shrink-0 rounded-sm px-2 py-1 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+                        className="shrink-0 rounded-sm px-2 py-1 text-xs font-medium text-zinc-600 transition-all duration-150 hover:bg-red-50 hover:text-red-700 active:scale-[0.98] motion-reduce:transform-none disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
                       >
                         Delete
                       </button>

@@ -87,7 +87,7 @@ export function ProfileSettingsForm({
       onSubmit={handleSubmit}
       noValidate
       aria-busy={isPending}
-      className="space-y-5 border-y border-zinc-200 py-6"
+      className="space-y-5 rounded-md border border-zinc-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(9,9,11,0.03)] sm:p-6"
     >
       {formError ? (
         <div
@@ -139,8 +139,10 @@ export function ProfileSettingsForm({
             aria-describedby={
               currencyError ? `${currencyId}-error` : `${currencyId}-note`
             }
-            className={`block h-10 w-full rounded-sm border bg-white px-3 text-base text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm ${
-              currencyError ? 'border-red-600' : 'border-zinc-300'
+            className={`block h-10 w-full rounded-sm border bg-white px-3 text-base text-zinc-950 shadow-[0_1px_2px_rgba(9,9,11,0.02)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm ${
+              currencyError
+                ? 'border-red-600'
+                : 'border-zinc-300/90 hover:border-zinc-400'
             }`}
           >
             {SUPPORTED_CURRENCIES.map((currency) => (
@@ -191,8 +193,10 @@ export function ProfileSettingsForm({
             aria-describedby={
               timezoneError ? `${timezoneId}-error` : `${timezoneId}-note`
             }
-            className={`block h-10 w-full rounded-sm border bg-white px-3 text-base text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm ${
-              timezoneError ? 'border-red-600' : 'border-zinc-300'
+            className={`block h-10 w-full rounded-sm border bg-white px-3 font-mono text-base text-zinc-950 shadow-[0_1px_2px_rgba(9,9,11,0.02)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:bg-zinc-50 disabled:text-zinc-600 sm:text-sm ${
+              timezoneError
+                ? 'border-red-600'
+                : 'border-zinc-300/90 hover:border-zinc-400'
             }`}
           >
             {timezoneOptions.map((tz) => (
@@ -218,7 +222,7 @@ export function ProfileSettingsForm({
         </div>
       </div>
 
-      <div className="flex items-center justify-end gap-3 pt-1">
+      <div className="flex items-center justify-end gap-3 border-t border-zinc-200/80 pt-4">
         {hasChanges ? (
           <button
             type="button"
@@ -229,7 +233,7 @@ export function ProfileSettingsForm({
               setFormError(null);
               setFieldErrors({});
             }}
-            className="inline-flex h-9 items-center justify-center rounded-sm border border-zinc-300 bg-white px-3.5 text-sm font-medium text-zinc-800 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
+            className="inline-flex h-9 items-center justify-center rounded-sm border border-zinc-300/90 bg-white px-3.5 text-sm font-medium text-zinc-800 transition-all duration-150 hover:border-zinc-400 hover:bg-zinc-50 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:opacity-50"
           >
             Reset
           </button>
@@ -238,7 +242,7 @@ export function ProfileSettingsForm({
         <button
           type="submit"
           disabled={isPending || !hasChanges}
-          className="inline-flex h-9 items-center justify-center rounded-sm bg-emerald-900 px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-emerald-900/50"
+          className="inline-flex h-9 items-center justify-center rounded-sm bg-emerald-900 px-4 text-sm font-medium text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-emerald-900/50 disabled:active:scale-100"
         >
           {isPending ? 'Saving…' : 'Save preferences'}
         </button>

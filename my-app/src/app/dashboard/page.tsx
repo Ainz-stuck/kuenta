@@ -16,6 +16,7 @@ import {
   MonthStepper,
   StatCard,
   TransactionTypeBadge,
+  WALLET_TYPE_LABELS,
 } from '@/src/components/ui/FinanceChrome';
 import {
   formatLedgerShortDate,
@@ -34,9 +35,21 @@ import {
 import { monthSchema } from '@/src/lib/validators/finance';
 import type {
   AccountBalanceRow,
+  AccountType,
   CategoryRow,
   MonthlyBudgetSummaryRow,
 } from '@/src/types/database.types';
+
+const COMPOSITION_TYPE_ORDER: ReadonlyArray<{
+  type: AccountType;
+  barClass: string;
+  dotClass: string;
+}> = [
+  { type: 'bank', barClass: 'bg-emerald-900', dotClass: 'bg-emerald-900' },
+  { type: 'e_wallet', barClass: 'bg-emerald-600', dotClass: 'bg-emerald-600' },
+  { type: 'cash', barClass: 'bg-zinc-700', dotClass: 'bg-zinc-700' },
+  { type: 'credit_card', barClass: 'bg-zinc-400', dotClass: 'bg-zinc-400' },
+];
 
 type DashboardSearchParams = Promise<{
   month?: string | string[];
@@ -50,11 +63,11 @@ function SectionUnavailable({
   retryHref: string;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-y border-zinc-200 bg-zinc-50/50 px-4 py-6 text-sm text-zinc-600">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-zinc-200/90 bg-white px-4 py-6 text-sm text-zinc-600 shadow-[0_1px_2px_rgba(9,9,11,0.03)]">
       <span>{message}</span>
       <Link
         href={retryHref}
-        className="rounded-sm border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-900 transition-colors duration-150 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+        className="rounded-sm border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-900 transition-all duration-150 hover:bg-zinc-50 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
       >
         Retry
       </Link>
@@ -64,7 +77,7 @@ function SectionUnavailable({
 
 function DashboardSkeleton() {
   return (
-    <div className="min-h-screen bg-white text-zinc-950">
+    <div className="min-h-screen bg-[#fafaf9] text-zinc-950">
       <AppHeader
         activePage="dashboard"
         showSignOut={false}
@@ -78,19 +91,19 @@ function DashboardSkeleton() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="space-y-2">
               <div className="h-7 w-28 animate-pulse rounded-sm bg-zinc-200" />
-              <div className="h-4 w-48 animate-pulse rounded-sm bg-zinc-100" />
+              <div className="h-4 w-48 animate-pulse rounded-sm bg-zinc-200/60" />
             </div>
             <div className="h-9 w-56 animate-pulse rounded-sm bg-zinc-200" />
           </div>
-          <div className="grid grid-cols-1 border-y border-zinc-200 sm:grid-cols-3 lg:grid-cols-[minmax(0,1.45fr)_repeat(3,minmax(0,1fr))]">
-            <div className="space-y-2 border-b border-zinc-200 py-5 sm:col-span-3 lg:col-span-1 lg:border-b-0 lg:border-r lg:py-6 lg:pr-6">
+          <div className="grid grid-cols-1 overflow-hidden rounded-md border border-zinc-200/90 bg-white shadow-[0_1px_2px_rgba(9,9,11,0.03)] sm:grid-cols-3 lg:grid-cols-[minmax(0,1.45fr)_repeat(3,minmax(0,1fr))]">
+            <div className="space-y-2 border-b border-zinc-200/80 px-5 py-5 sm:col-span-3 lg:col-span-1 lg:border-b-0 lg:border-r lg:py-6">
               <div className="h-3.5 w-20 animate-pulse rounded-sm bg-zinc-200" />
               <div className="h-9 w-44 animate-pulse rounded-sm bg-zinc-200" />
             </div>
             {[0, 1, 2].map((idx) => (
               <div
                 key={idx}
-                className="space-y-2 border-b border-zinc-200 py-4 last:border-b-0 sm:border-b-0 sm:border-l sm:border-zinc-200 sm:px-5 sm:first-of-type:border-l-0 lg:px-6 lg:py-6"
+                className="space-y-2 border-b border-zinc-200/80 px-5 py-4 last:border-b-0 sm:border-b-0 sm:border-l sm:border-zinc-200/80 sm:first-of-type:border-l-0 lg:px-6 lg:py-6"
               >
                 <div className="h-3.5 w-20 animate-pulse rounded-sm bg-zinc-200" />
                 <div className="h-6 w-28 animate-pulse rounded-sm bg-zinc-200" />
@@ -102,7 +115,7 @@ function DashboardSkeleton() {
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
           <div className="space-y-3 lg:col-span-7">
             <div className="h-5 w-28 animate-pulse rounded-sm bg-zinc-200" />
-            <div className="divide-y divide-zinc-200 border-y border-zinc-200">
+            <div className="divide-y divide-zinc-200/80 overflow-hidden rounded-md border border-zinc-200/90 bg-white px-4">
               {[0, 1, 2].map((idx) => (
                 <div
                   key={idx}
@@ -116,7 +129,7 @@ function DashboardSkeleton() {
           </div>
           <div className="space-y-3 lg:col-span-5">
             <div className="h-5 w-36 animate-pulse rounded-sm bg-zinc-200" />
-            <div className="divide-y divide-zinc-200 border-y border-zinc-200">
+            <div className="divide-y divide-zinc-200/80 overflow-hidden rounded-md border border-zinc-200/90 bg-white px-4">
               {[0, 1, 2].map((idx) => (
                 <div key={idx} className="space-y-2 py-3.5">
                   <div className="flex justify-between">
@@ -131,8 +144,8 @@ function DashboardSkeleton() {
         </div>
 
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
-          <div className="h-56 animate-pulse border-y border-zinc-200 bg-zinc-50 lg:col-span-5" />
-          <div className="h-56 animate-pulse border-y border-zinc-200 bg-zinc-50 lg:col-span-7" />
+          <div className="h-56 animate-pulse rounded-md border border-zinc-200/90 bg-white lg:col-span-5" />
+          <div className="h-56 animate-pulse rounded-md border border-zinc-200/90 bg-white lg:col-span-7" />
         </div>
       </main>
     </div>
@@ -346,6 +359,39 @@ async function DashboardContent({
     BigInt(0)
   );
 
+  // Positive-balance wallet composition by wallet type for Net Worth strip
+  const positiveByType = new Map<AccountType, bigint>();
+  let totalPositiveMinor = BigInt(0);
+  for (const wallet of wallets) {
+    const minor = BigInt(Math.trunc(wallet.balance_minor));
+    if (minor > BigInt(0)) {
+      totalPositiveMinor += minor;
+      positiveByType.set(
+        wallet.type,
+        (positiveByType.get(wallet.type) ?? BigInt(0)) + minor
+      );
+    }
+  }
+  const compositionSegments =
+    totalPositiveMinor > BigInt(0)
+      ? COMPOSITION_TYPE_ORDER.flatMap((entry) => {
+          const amount = positiveByType.get(entry.type) ?? BigInt(0);
+          if (amount <= BigInt(0)) {
+            return [];
+          }
+          const sharePct = Number(
+            (amount * BigInt(1000)) / totalPositiveMinor
+          ) / 10;
+          return [
+            {
+              ...entry,
+              label: WALLET_TYPE_LABELS[entry.type],
+              sharePct,
+            },
+          ];
+        })
+      : [];
+
   // Build 6-month series and selected-month cashflow totals from SQL RPC output
   const cashflowByMonth = new Map(
     (cashflowSeriesResult.data ?? []).map((row) => [
@@ -408,7 +454,7 @@ async function DashboardContent({
   const hasRecentTxError = Boolean(recentTxResult.error);
 
   return (
-    <div className="min-h-screen bg-white text-zinc-950">
+    <div className="min-h-screen bg-[#fafaf9] text-zinc-950">
       <AppHeader
         activePage="dashboard"
         month={selectedMonth}
@@ -438,7 +484,7 @@ async function DashboardContent({
             </div>
             <Link
               href={retryHref}
-              className="shrink-0 rounded-sm border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-900 transition-colors duration-150 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
+              className="shrink-0 rounded-sm border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-900 transition-all duration-150 hover:bg-red-100 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 focus-visible:ring-offset-2"
             >
               Retry
             </Link>
@@ -455,9 +501,15 @@ async function DashboardContent({
               >
                 Overview
               </h1>
-              <p className="mt-1 text-sm text-zinc-600">
-                {selectedMonthLabel} · {timeZone}
-              </p>
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-zinc-600">
+                <span>{selectedMonthLabel}</span>
+                <span className="inline-flex items-center rounded-xs border border-zinc-200/90 bg-white px-1.5 py-0.5 font-mono text-[11px] leading-none text-zinc-600">
+                  {timeZone}
+                </span>
+                <span className="inline-flex items-center rounded-xs border border-zinc-200/90 bg-white px-1.5 py-0.5 font-mono text-[11px] leading-none text-zinc-600">
+                  {currencyCode}
+                </span>
+              </div>
             </div>
 
             <MonthStepper
@@ -468,7 +520,7 @@ async function DashboardContent({
             />
           </div>
 
-          <dl className="grid grid-cols-1 border-y border-zinc-200 sm:grid-cols-3 lg:grid-cols-[minmax(0,1.45fr)_repeat(3,minmax(0,1fr))]">
+          <dl className="grid grid-cols-1 overflow-hidden rounded-md border border-zinc-200/90 bg-white shadow-[0_1px_2px_rgba(9,9,11,0.03)] sm:grid-cols-3 lg:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))]">
             <StatCard
               label="Net worth"
               value={
@@ -481,18 +533,62 @@ async function DashboardContent({
                     amountMinor={netWorthMinor}
                     currencyCode={currencyCode}
                     tone={netWorthMinor < BigInt(0) ? 'negative' : 'default'}
-                    className="block text-3xl font-semibold leading-[1.15] tracking-tight"
+                    className="block text-3xl font-semibold leading-[1.1] tracking-[-0.03em] sm:text-4xl"
                   />
                 )
               }
               caption={
-                hasWalletsError
-                  ? 'Could not load wallets'
-                  : `Across ${wallets.length} ${
-                      wallets.length === 1 ? 'wallet' : 'wallets'
-                    }`
+                hasWalletsError ? (
+                  'Could not load wallets'
+                ) : (
+                  <div className="space-y-2">
+                    <span>
+                      Across {wallets.length}{' '}
+                      {wallets.length === 1 ? 'wallet' : 'wallets'}
+                    </span>
+                    {compositionSegments.length > 0 && (
+                      <div className="space-y-1.5 pt-0.5">
+                        <div
+                          role="img"
+                          aria-label={`Positive wallet balance share: ${compositionSegments
+                            .map((seg) => `${seg.label} ${Math.round(seg.sharePct)}%`)
+                            .join(', ')}`}
+                          className="flex h-1.5 w-full overflow-hidden rounded-xs bg-zinc-100"
+                        >
+                          {compositionSegments.map((seg, idx) => (
+                            <div
+                              key={seg.type}
+                              title={`${seg.label}: ${Math.round(seg.sharePct)}%`}
+                              className={`h-full ${seg.barClass} ${
+                                idx > 0 ? 'border-l border-white' : ''
+                              }`}
+                              style={{ width: `${seg.sharePct}%` }}
+                            />
+                          ))}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-zinc-600">
+                          {compositionSegments.map((seg) => (
+                            <span
+                              key={seg.type}
+                              className="inline-flex items-center gap-1"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={`h-1.5 w-1.5 rounded-xs ${seg.dotClass}`}
+                              />
+                              <span>{seg.label}</span>
+                              <span className="font-mono text-[10px] text-zinc-500">
+                                {Math.round(seg.sharePct)}%
+                              </span>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )
               }
-              className="border-b border-zinc-200 py-5 sm:col-span-3 lg:col-span-1 lg:border-b-0 lg:border-r lg:py-6 lg:pr-6"
+              className="border-t-2 border-t-emerald-900 border-b border-zinc-200/80 px-5 py-5 sm:col-span-3 lg:col-span-1 lg:border-b-0 lg:border-r lg:px-6 lg:py-6"
             />
 
             <StatCard
@@ -517,7 +613,7 @@ async function DashboardContent({
                   ? 'Could not load cashflow'
                   : `${selectedMonthLabel} inflows`
               }
-              className="border-b border-zinc-200 py-4 sm:border-b-0 sm:pr-5 lg:px-6 lg:py-6"
+              className="border-b border-zinc-200/80 px-5 py-4 sm:border-b-0 lg:px-6 lg:py-6"
             />
 
             <StatCard
@@ -541,7 +637,7 @@ async function DashboardContent({
                   ? 'Could not load cashflow'
                   : 'Transfers excluded'
               }
-              className="border-b border-zinc-200 py-4 sm:border-b-0 sm:border-l sm:border-zinc-200 sm:px-5 lg:px-6 lg:py-6"
+              className="border-b border-zinc-200/80 px-5 py-4 sm:border-b-0 sm:border-l sm:border-zinc-200/80 lg:px-6 lg:py-6"
             />
 
             <StatCard
@@ -572,7 +668,7 @@ async function DashboardContent({
                   ? 'Could not load cashflow'
                   : 'Income minus expenses'
               }
-              className="py-4 sm:border-l sm:border-zinc-200 sm:pl-5 lg:py-6 lg:pl-6"
+              className="px-5 py-4 sm:border-l sm:border-zinc-200/80 lg:px-6 lg:py-6"
             />
           </dl>
         </section>
@@ -692,8 +788,8 @@ async function DashboardContent({
               description="Use Quick add in the top bar to record an expense, income, or wallet-to-wallet transfer."
             />
           ) : (
-            <div className="border-y border-zinc-200">
-              <ul className="divide-y divide-zinc-200">
+            <div className="overflow-hidden rounded-md border border-zinc-200/90 bg-white shadow-[0_1px_2px_rgba(9,9,11,0.03)]">
+              <ul className="divide-y divide-zinc-200/80">
                 {recentTransactions.map((tx) => {
                   const isTransfer = tx.transfer_group_id !== null;
                   const isInflow = tx.type === 'income';
@@ -719,7 +815,7 @@ async function DashboardContent({
                   return (
                     <li
                       key={tx.id}
-                      className="flex items-center justify-between gap-4 px-2 py-3 text-sm transition-colors duration-150 hover:bg-zinc-50/70"
+                      className="flex items-center justify-between gap-4 px-4 py-3 text-sm transition-colors duration-150 hover:bg-zinc-50/90"
                     >
                       <div className="flex min-w-0 flex-1 items-baseline gap-3 sm:gap-4">
                         <span className="w-14 shrink-0 text-xs tabular-nums text-zinc-600">
